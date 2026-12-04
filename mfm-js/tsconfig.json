@@ -1,9 +1,23 @@
 {
   "compilerOptions": {
-    "lib":["ES2019"],
-    "emitDeclarationOnly": true,
-    "declaration": true,    
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "esModuleInterop": true,
-    "moduleResolution": "nodenext"
-  }
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": false
+  },
+  "include": [
+    "src",
+    "renderers",
+    "vite.config.mts"
+  ]
 }

@@ -1,8 +1,7 @@
-import { IElementType } from "../mfm/Element";
+import { Element, IElementType } from "../mfm/Element";
 import { EventWindow, EWIndex } from "../mfm/EventWindow";
 import { Signal } from "../elements/agents/Signal";
-import { Wayfinder } from "../main";
-import { Direction } from "../mfm/Wayfinder";
+import { Direction, Wayfinder } from "../mfm/Wayfinder";
 
 export type SignalType = "WARN" | "INFORM" | "BECKON";
 export type Message = {

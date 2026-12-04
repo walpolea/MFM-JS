@@ -1,0 +1,22 @@
+{
+  "name": "mfm-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "mfm-js",
+    "mfmrocks"
+  ],
+  "engines": {
+    "node": ">=22.23.4",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace mfmrocks",
+    "dev:engine": "npm run dev --workspace mfm-js",
+    "build": "npm run build --workspace mfm-js && npm run build --workspace mfmrocks",
+    "build:engine": "npm run build --workspace mfm-js",
+    "build:site": "npm run build --workspace mfmrocks",
+    "preview": "npm run preview --workspace mfmrocks",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

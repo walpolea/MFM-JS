@@ -1,24 +1,43 @@
 # MFM-JS (v2)
 
-## Movable Feast Machine simulator built in JavaScript
+A movable feast machine simulator built in JavaScript. This repository is an npm-workspaces monorepo containing the simulation engine and the [mfm.rocks](https://mfm.rocks) showcase site.
 
----
+## Projects
 
-### The idea here is not to port MFM to JavaScript, but instead simulate it enough and provide an environment that is easy to quickly get hands-on with robust-first programming.
+| Project | Purpose |
+| --- | --- |
+| `mfm-js/` | The framework-agnostic MFM engine, built as a Vite library. Its Vite dev server also serves a small standalone demo. |
+| `mfmrocks/` | The Astro + Vue + Pixi site that showcases the engine, including the main simulator and MFM Lemmings. |
 
----
+## Prerequisites
 
-Prerequisites
+- Node.js 22.23.4 or newer; Node.js 24 is recommended (`.nvmrc` is provided)
+- npm 10 or newer
 
-- nodejs 18+ (_I use nvm to easily manage and upgrade node versions_) (https://nodejs.org)
-- an IDE like VS Code (https://code.visualstudio.com/)
+## Getting started
 
-Install
+```sh
+git clone https://github.com/walpolea/MFM-JS.git
+cd MFM-JS
+nvm use # optional, if you use nvm
+npm install
+npm run build
+```
 
-- git clone https://github.com/walpolea/MFM-JS.git
-- `cd MFM-JS/mfm-js`
-- `npm install`
-- `npm run build`
-- the library builds to `/mfm-js/dist`
-- also serve up `index.html` with `npm run dev` to watch chaanges as you build things.
-- note that the renderers are no longer bundled with the main library
+The root install installs both workspaces. The root build intentionally builds `mfm-js` first because `mfmrocks` consumes it as a local file dependency.
+
+## Common commands
+
+Run these from the repository root:
+
+| Command | Action |
+| --- | --- |
+| `npm run dev` | Start the mfmrocks site at `localhost:4321` |
+| `npm run dev:engine` | Start the standalone mfm-js Vite demo |
+| `npm run build` | Build the engine and then the site |
+| `npm run build:engine` | Build only `mfm-js` to `mfm-js/dist` |
+| `npm run build:site` | Build only `mfmrocks` to `mfmrocks/dist` |
+| `npm run typecheck` | Run workspace type checks that are configured |
+| `npm run preview` | Preview the built mfmrocks site |
+
+The idea here is not to port MFM to JavaScript, but instead simulate it enough and provide an environment that is easy to quickly get hands-on with robust-first programming.
