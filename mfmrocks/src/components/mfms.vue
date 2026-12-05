@@ -23,6 +23,13 @@
                 <input style="width:auto;" type="range" min="1" max="5" value="1" step="1" v-model="brushSize">
               </label>
               <label style="margin-left:16px;">
+                <span>Renderer:</span>
+                <select v-model="rendererType">
+                  <option value="pixi">Pixi sprites</option>
+                  <option value="canvas">Canvas bitmap</option>
+                </select>
+              </label>
+              <label style="margin-left:16px;">
                 <span>Grid size:</span>
                 <select v-model="gridSize">
                   <option v-for="gs in GRID_SIZES" :value="`${gs.w},${gs.h}`">{{gs.w}} x {{gs.h}}</option>
@@ -59,6 +66,7 @@
   import { Tile, ElementRegistry } from 'mfm-js';
 
   import { PixiRenderer } from '/src/scripts/renderers/pixi/renderer.ts';
+  import { CanvasGridRenderer } from '/src/scripts/renderers/canvas/renderer.ts';
 
   const showControls = ref(true);
   const toggleControls = () => showControls.value = !showControls.value;
@@ -104,6 +112,7 @@
   const renderSpeed = ref(1);
   const brushSize = ref(1);
   const gridSize = ref('256,128');
+  const rendererType = ref('pixi');
   const pinned = ref(true);
 
   watch( brushSize, (bs) => {
@@ -117,16 +126,21 @@
   watch( gridSize, (gs) => {
     setGridSize(gs);
   });
+
+  watch( rendererType, () => {
+    replaceRenderer();
+  });
   
   onMounted( async () => {
     mfms = document.querySelector('.mfms-grid');
     await init();
   });
 
-  async function init(w = 256, h = 128) {
+  async function init(w = 256, h = 128, existingTile = null) {
 
-    tile = new Tile(w, h);
-    grid = new PixiRenderer(tile, 3600, 3600 * (tile.height / tile.width));
+    tile = existingTile ?? new Tile(w, h);
+    const Renderer = rendererType.value === 'canvas' ? CanvasGridRenderer : PixiRenderer;
+    grid = new Renderer(tile, 3600, 3600 * (tile.height / tile.width));
     // mfms.value.style.setProperty('aspect-ratio', `${tile.width}/${tile.height}`);
 
     await grid.init();
@@ -152,9 +166,15 @@
   async function setGridSize(v) {
     v = v.split(',').map(px => parseInt(px));
 
-    grid.deconstruct();
+    await grid.deconstruct();
     await init(v[0], v[1]);
     
+  }
+
+  async function replaceRenderer() {
+    const currentTile = tile;
+    await grid.deconstruct();
+    await init(currentTile.width, currentTile.height, currentTile);
   }
 
   function findElement(name) {
