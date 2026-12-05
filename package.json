@@ -17,6 +17,8 @@
     "build:engine": "npm run build --workspace mfm-js",
     "build:site": "npm run build --workspace mfmrocks",
     "preview": "npm run preview --workspace mfmrocks",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "bench:engine": "npm run bench --workspace mfm-js"
   }
 }

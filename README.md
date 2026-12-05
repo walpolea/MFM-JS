@@ -38,6 +38,8 @@ Run these from the repository root:
 | `npm run build:engine` | Build only `mfm-js` to `mfm-js/dist` |
 | `npm run build:site` | Build only `mfmrocks` to `mfmrocks/dist` |
 | `npm run typecheck` | Run workspace type checks that are configured |
+| `npm test` | Build and run the engine smoke tests |
+| `npm run bench:engine` | Build and run the engine allocation/throughput benchmark |
 | `npm run preview` | Preview the built mfmrocks site |
 
 The idea here is not to port MFM to JavaScript, but instead simulate it enough and provide an environment that is easy to quickly get hands-on with robust-first programming.

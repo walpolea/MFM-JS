@@ -29,7 +29,7 @@ export class PixiRenderer implements IRenderer {
   particleContainer: Container;
   pixiApplication: Application;
 
-  siteVisuals: Map<Site, Sprite>;
+  siteVisuals: Sprite[];
 
   subdivisions: number = 1;
   gridDivisions: number[][];
@@ -60,7 +60,7 @@ export class PixiRenderer implements IRenderer {
     this.totalSites = this.tileWidth * this.tileHeight;
 
     this.siteSize = ~~(this.maxValue(this.rendererHeight, this.rendererWidth) / this.maxValue(this.tileHeight, this.tileWidth));
-    this.siteArray = Array.from(t.sites.values()).sort((s) => Math.random() - 0.5);
+    this.siteArray = t.sitesArray;
   }
 
   async init() {
@@ -128,24 +128,23 @@ export class PixiRenderer implements IRenderer {
   async initializeVisuals() {
     // this.siteTexture = await Assets.load(url);
     const textureSize = 32; //this.siteTexture._frame.width;
-    this.siteVisuals = new Map<Site, Sprite>();
+    this.siteVisuals = new Array<Sprite>(this.totalSites);
 
     // Create the sprite and add it to the stage
-    for (let i = 0; i < this.tileHeight; i++) {
-      for (let j = 0; j < this.tileWidth; j++) {
-        let viz = Sprite.from(DEFAULT_TEXTURE);
-        viz.interactive = false;
+    for (let i = 0; i < this.tile.sitesArray.length; i++) {
+      const site = this.tile.sitesArray[i];
+      let viz = Sprite.from(DEFAULT_TEXTURE);
+      viz.interactive = false;
 
-        viz.scale = new Point(this.siteSize / textureSize, this.siteSize / textureSize) as ObservablePoint;
+      viz.scale = new Point(this.siteSize / textureSize, this.siteSize / textureSize) as ObservablePoint;
 
-        viz.x = j * this.siteSize;
-        viz.y = i * this.siteSize;
-        
-        viz.tint = this.tile.sites.get(`${i}:${j}`).atom.rd("color");
-        this.particleContainer.addChild(viz);
+      viz.x = site.location.coordinate.x * this.siteSize;
+      viz.y = site.location.coordinate.y * this.siteSize;
 
-        this.siteVisuals.set(this.tile.sites.get(`${i}:${j}`), viz);
-      }
+      viz.tint = site.atom.rd("color");
+      this.particleContainer.addChild(viz);
+
+      this.siteVisuals[i] = viz;
     }
   }
 
@@ -200,26 +199,23 @@ export class PixiRenderer implements IRenderer {
       atom.behave(ew);
     }
 
-    const renderTypes = [];
     for (j; j < this.totalSites; j++) {
-
       const s = this.siteArray[j];
-      renderTypes.push(s.atom.TYPE.name);
+      const typeName = s.atom.TYPE.name;
 
-      if( this.lastRenderTypes[j] === s.atom.TYPE.name ) {
+      if (this.lastRenderTypes[j] === typeName) {
         continue;
       }
 
-      let v = this.siteVisuals.get(s);
-      v.texture = getTexture(s.atom.TYPE.name);//DEFAULT_TEXTURE;
+      this.lastRenderTypes[j] = typeName;
+      let v = this.siteVisuals[j];
+      v.texture = getTexture(typeName);//DEFAULT_TEXTURE;
 
       const color = s.atom.state.color;
       if (v.tint !== color) {
         v.tint = color;
       }
     }
-
-    this.lastRenderTypes = renderTypes;
 
     // console.timeEnd();
   }
@@ -314,13 +310,13 @@ export class PixiRenderer implements IRenderer {
   }
 
   setAllAtoms( type = "EMPTY" ) {
-    this.tile.sites.forEach( (s) => {
+    this.tile.sitesArray.forEach( (s) => {
       s.atom = ElementRegistry.getType(type).CREATE();
     });
   }
 
   setAtomAt( x, y, type = "EMPTY", {params = undefined, state = undefined} = {} ) {
-    this.tile.sites.get(`${y}:${x}`).atom = ElementRegistry.getType(type).CREATE(params, state);
+    this.tile.getSiteByXY(x, y).atom = ElementRegistry.getType(type).CREATE(params, state);
   }
 
   setAtomicMap( map ) {
@@ -361,7 +357,7 @@ export class PixiRenderer implements IRenderer {
   getAtomicMap( asString = false ) {
     const atoms = [];
 
-    this.tile.sites.forEach( (s) => {
+    this.tile.sitesArray.forEach( (s) => {
       if( !s.atom.is("EMPTY") ) {
         atoms.push({
           x: s.location.coordinate.x,

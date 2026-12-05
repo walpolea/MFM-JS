@@ -67,7 +67,7 @@ export class Wayfinding {
     self: Element,
     direction: Direction | Direction[],
     types: string | string[] = "EMPTY",
-    leavingAtom: Element = Empty.CREATE(),
+    leavingAtom?: Element,
   ): boolean {
 
     if (typeof direction === "string") {
@@ -82,20 +82,20 @@ export class Wayfinding {
 
     for (const travelTo of possibleMoves) {
       if (types === "ANY" || ew.is(travelTo, types)) {
-        const moved = ew.move(travelTo, leavingAtom);
+        const moved = ew.move(travelTo, leavingAtom ?? Empty.CREATE());
         if( moved ) self.wr('location', travelTo);
         return moved;
       }
     }
   }
 
-  static MOVE_DIRECTIONALLY(ew: EventWindow, self: Element, types: string | string[] = "EMPTY", leavingAtom: Element = Empty.CREATE()): boolean {
+  static MOVE_DIRECTIONALLY(ew: EventWindow, self: Element, types: string | string[] = "EMPTY", leavingAtom?: Element): boolean {
     const { heading } = self.state;
     if (heading) {
       const travelTo: EWIndex = Wayfinder.getDirectionalMove(heading, true);
 
       if (types === "ANY" || ew.is(travelTo, types)) {
-        const moved = ew.move(travelTo, leavingAtom);
+        const moved = ew.move(travelTo, leavingAtom ?? Empty.CREATE());
         if( moved ) self.wr('location', travelTo);
         return moved;
       }

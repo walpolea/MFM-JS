@@ -28,17 +28,36 @@ export interface IElement {
   state?: any;
 }
 
+const hasKeys = (obj: object): boolean => {
+  for (const key in obj) return true;
+  return false;
+};
+
+const TYPE_CLASSES = new WeakMap<IElementType, Set<string>>();
+
+// Atoms share their type's classification set until they need a per-atom change.
+const sharedClassesForType = (type: IElementType): Set<string> => {
+  let classes = TYPE_CLASSES.get(type);
+  if (!classes) {
+    classes = new Set<string>();
+    classes.add(type.name.toUpperCase());
+    type.classifications?.forEach((classification) => classes.add(classification.toUpperCase()));
+    TYPE_CLASSES.set(type, classes);
+  }
+  return classes;
+};
+
 export abstract class Element implements IElement {
   //creator creates an atom of element creation function with the ability to override BASE_TYPE element properties
   static CREATOR(typeDefinition: IElementType, state: any = {}) {
     let type: IElementType = { ...typeDefinition };
+    const hasDefaultState = hasKeys(state);
 
     //the create function can also take in IElementType properties to override on the fly.
-    const CREATE = (_typeDefinition: IElementTypePartial = {}, _state: any = {}): Element => {
-      const newtype = { ...type, ..._typeDefinition };
-      const newstate = { ...state, ..._state };
-      const atom = newstate ? new newtype.class(newtype, newstate) : new newtype.class(newtype);
-      return atom;
+    const CREATE = (_typeDefinition: IElementTypePartial = undefined, _state: any = undefined): Element => {
+      const newtype = _typeDefinition && hasKeys(_typeDefinition) ? { ...type, ..._typeDefinition } : type;
+      const newstate = hasDefaultState || (_state && hasKeys(_state)) ? { ...state, ..._state } : undefined;
+      return new newtype.class(newtype, newstate);
     };
 
     type.CREATE = CREATE;
@@ -55,26 +74,23 @@ export abstract class Element implements IElement {
   TYPE: IElementType;
   state: any;
   classes: Set<string>;
+  private classesAreShared: boolean;
 
   constructor(_type: IElementType, initialState?: any) {
     this.TYPE = _type;
-    this.classes = new Set<string>();
+    this.classes = sharedClassesForType(_type);
+    this.classesAreShared = true;
     this.initializeState(initialState ?? undefined);
-    this.classifyAs(this.TYPE);
-
-    if (this.TYPE.classifications) {
-      this.TYPE.classifications.forEach((c) => {
-        this.classifyAs(c);
-      });
-    }
   }
 
   initializeState(state?: any) {
-    this.state = {};
-    this.wr("age", state.age ?? 0);
-    this.wr("color", this.TYPE.color ?? 0xffffff);
-    this.wr("uid", Element.UID());
-    this.state = state ? { ...this.state, ...state } : { ...this.state };
+    const overrides = state ?? {};
+    this.state = {
+      age: overrides.age ?? 0,
+      color: this.TYPE.color ?? 0xffffff,
+      uid: Element.UID(),
+      ...overrides,
+    };
   }
 
   behave(ew: EventWindow): void {
@@ -91,13 +107,26 @@ export abstract class Element implements IElement {
 
   classifyAs(c: string | IElementType): void {
     const t: string = typeof c === "string" ? c : c.name;
-    this.classes.add(t.toUpperCase());
+    const classification = t.toUpperCase();
+    if (this.classes.has(classification)) return;
+    this.unshareClasses();
+    this.classes.add(classification);
   }
 
   declassify(c: string | IElementType): void {
     if(!c) return;
     const t: string = typeof c === "string" ? c : c?.name;
-    this.classes.delete(t.toUpperCase());
+    const classification = t.toUpperCase();
+    if (!this.classes.has(classification)) return;
+    this.unshareClasses();
+    this.classes.delete(classification);
+  }
+
+  private unshareClasses() {
+    if (this.classesAreShared) {
+      this.classes = new Set<string>(this.classes);
+      this.classesAreShared = false;
+    }
   }
 
   is(type: string | IElementType | string[] | IElementType[]): boolean {

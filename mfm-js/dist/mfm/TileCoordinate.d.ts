@@ -13,5 +13,5 @@ export declare class TileCoordinate {
     static fromId(id: string): TileCoordinate;
     id: string;
     coordinate: ICoordinate;
-    constructor(id: string);
+    constructor(id: string, coordinate?: ICoordinate);
 }

@@ -29,8 +29,8 @@ export class TileCoordinate {
   id: string;
   coordinate: ICoordinate;
 
-  constructor(id: string) {
+  constructor(id: string, coordinate?: ICoordinate) {
     this.id = id;
-    this.coordinate = TileCoordinate.IdToCoordinate(this.id);
+    this.coordinate = coordinate ?? TileCoordinate.IdToCoordinate(this.id);
   }
 }

@@ -20,7 +20,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "bench": "npm run build && node --expose-gc scripts/benchmark.mjs"
   },
   "keywords": [],
   "author": "",

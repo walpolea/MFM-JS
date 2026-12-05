@@ -14,8 +14,7 @@ export class ElementRegistry {
         this.GROUPS.set(g, []);
       }
 
-      const group = this.GROUPS.get(g);
-      this.GROUPS.set(g, [...group, type]);
+      this.GROUPS.get(g).push(type);
     });
   }
 
