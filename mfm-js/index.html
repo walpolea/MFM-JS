@@ -201,6 +201,7 @@
       elements: Object.fromEntries(ElementRegistry.GROUPS.entries()),
       async mounted() {
         await this.init(256, 128);
+        this.RenderSpeed = this.renderSpeed;
         this.BrushSize = this.brushSize;
 
         this.setActiveElementByName("EMPTY");
