@@ -106,15 +106,19 @@ export class CanvasGridRenderer {
   }
 
   private updatePixels(force: boolean = false) {
-    for (let i = 0; i < this.totalSites; i++) {
-      const color = this.tile.sitesArray[i].atom.state.color;
-      if (!force && this.lastColors[i] === color) continue;
+    let pixelIndex = 0;
+    for (let y = 0; y < this.tileHeight; y++) {
+      for (let x = 0; x < this.tileWidth; x++, pixelIndex++) {
+        const siteIndex = x * this.tileHeight + y;
+        const color = this.tile.sitesArray[siteIndex].atom.state.color;
+        if (!force && this.lastColors[siteIndex] === color) continue;
 
-      this.lastColors[i] = color;
-      const r = (color >> 16) & 0xff;
-      const g = (color >> 8) & 0xff;
-      const b = color & 0xff;
-      this.pixels[i] = IS_LITTLE_ENDIAN ? (0xff << 24) | (b << 16) | (g << 8) | r : (r << 24) | (g << 16) | (b << 8) | 0xff;
+        this.lastColors[siteIndex] = color;
+        const r = (color >> 16) & 0xff;
+        const g = (color >> 8) & 0xff;
+        const b = color & 0xff;
+        this.pixels[pixelIndex] = IS_LITTLE_ENDIAN ? (0xff << 24) | (b << 16) | (g << 8) | r : (r << 24) | (g << 16) | (b << 8) | 0xff;
+      }
     }
   }
 
