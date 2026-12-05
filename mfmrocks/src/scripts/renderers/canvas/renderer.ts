@@ -57,6 +57,7 @@ export class CanvasGridRenderer {
     this.view = document.createElement("canvas");
     this.view.width = this.rendererWidth;
     this.view.height = this.rendererHeight;
+    this.view.style.touchAction = "none";
     this.displayContext = this.view.getContext("2d", { alpha: false })!;
     this.displayContext.imageSmoothingEnabled = true;
 
