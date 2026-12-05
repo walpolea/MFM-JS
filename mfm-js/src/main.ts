@@ -8,6 +8,10 @@ export { VirtualEventWindow } from "./mfm/VirtualEventWindow";
 export { CapabilityRegistry } from "./mfm/Capability";
 export { Wayfinder } from "./mfm/Wayfinder";
 
+// RENDERERS
+export { CanvasGridRenderer } from "./renderers/CanvasGridRenderer";
+export type { GridRenderer } from "./renderers/GridRenderer";
+
 // CAPABILITIES
 export { Wayfinding } from "./capabilities/Wayfinding";
 export { Build } from "./capabilities/Build";

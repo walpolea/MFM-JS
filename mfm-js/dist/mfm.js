@@ -2145,7 +2145,109 @@ var e = class {
 		let r = e.mapPath(t, n);
 		return r[r.length - 1];
 	}
-}, p = class {
+}, p = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1, m = class {
+	rendererWidth;
+	rendererHeight;
+	tile;
+	tileWidth;
+	tileHeight;
+	totalSites;
+	siteSize;
+	siteArray;
+	renderSpeed = 1;
+	fixedRenderSpeed = 1;
+	renderMultiplier = 1;
+	view;
+	pointerDown = !1;
+	curSelectedElementFunction;
+	selectedSite;
+	mouseEnabled = !0;
+	brushSize = 1;
+	sourceCanvas;
+	sourceContext;
+	displayContext;
+	pixels;
+	imageData;
+	lastColors;
+	animationFrame = 0;
+	running = !1;
+	constructor(e, t, n) {
+		this.tile = e, this.rendererWidth = t, this.rendererHeight = n, this.tileWidth = this.tile.width, this.tileHeight = this.tile.height, this.totalSites = this.tileWidth * this.tileHeight, this.siteSize = this.rendererWidth / this.tileWidth, this.siteArray = e.sitesArray;
+	}
+	async init() {
+		this.initializeCanvas(), this.initializeClickArea(), this.startRendering();
+	}
+	initializeCanvas() {
+		this.sourceCanvas = document.createElement("canvas"), this.sourceCanvas.width = this.tileWidth, this.sourceCanvas.height = this.tileHeight, this.sourceContext = this.sourceCanvas.getContext("2d", { alpha: !1 }), this.view = document.createElement("canvas"), this.view.width = this.rendererWidth, this.view.height = this.rendererHeight, this.view.style.touchAction = "none", this.displayContext = this.view.getContext("2d", { alpha: !1 }), this.displayContext.imageSmoothingEnabled = !0;
+		let e = new ArrayBuffer(this.totalSites * 4);
+		this.pixels = new Uint32Array(e), this.imageData = new ImageData(new Uint8ClampedArray(e), this.tileWidth, this.tileHeight), this.lastColors = new Uint32Array(this.totalSites), this.lastColors.fill(0xffffffff), this.updatePixels(!0);
+	}
+	setRenderMultiplier(e) {
+		this.renderMultiplier = e, this.renderSpeed = this.totalSites * e, this.fixedRenderSpeed = this.totalSites * e;
+	}
+	startRendering() {
+		if (this.running) return;
+		this.running = !0;
+		let e = () => {
+			this.running && (this.render(), this.animationFrame = requestAnimationFrame(e));
+		};
+		this.animationFrame = requestAnimationFrame(e);
+	}
+	deconstruct() {
+		this.running = !1, this.animationFrame && cancelAnimationFrame(this.animationFrame), this.view.remove();
+	}
+	render() {
+		let e = this.fixedRenderSpeed;
+		for (let t = 0; t < e; t++) {
+			let { atom: e, ew: t } = this.tile.getRandomSiteSeeded();
+			e.behave(t);
+		}
+		this.updatePixels(), this.sourceContext.putImageData(this.imageData, 0, 0), this.displayContext.drawImage(this.sourceCanvas, 0, 0, this.rendererWidth, this.rendererHeight);
+	}
+	updatePixels(e = !1) {
+		let t = 0;
+		for (let n = 0; n < this.tileHeight; n++) for (let r = 0; r < this.tileWidth; r++, t++) {
+			let i = r * this.tileHeight + n, a = this.tile.sitesArray[i].atom.state.color;
+			if (!e && this.lastColors[i] === a) continue;
+			this.lastColors[i] = a;
+			let o = a >> 16 & 255, s = a >> 8 & 255, c = a & 255;
+			this.pixels[t] = p ? 255 << 24 | c << 16 | s << 8 | o : o << 24 | s << 16 | c << 8 | 255;
+		}
+	}
+	initializeClickArea() {
+		this.view.addEventListener("pointerdown", (e) => {
+			this.pointerDown = !0, this.view.setPointerCapture(e.pointerId), this.handleClick(e);
+		}), this.view.addEventListener("pointerup", (e) => {
+			this.pointerDown = !1, this.view.hasPointerCapture(e.pointerId) && this.view.releasePointerCapture(e.pointerId);
+		}), this.view.addEventListener("pointermove", (e) => this.handleClick(e));
+	}
+	getSitesFromCanvasXY(e, t, n = 1) {
+		let r = [], i = this.getSiteFromCanvasXY(e, t);
+		if (!i) return r;
+		switch (n) {
+			case 5: r.push(...o.LAYER4.map((e) => i.ew.getSite(e)));
+			case 4: r.push(...o.LAYER3.map((e) => i.ew.getSite(e)));
+			case 3: r.push(...o.LAYER2.map((e) => i.ew.getSite(e)));
+			case 2: r.push(...o.LAYER1.map((e) => i.ew.getSite(e)));
+			case 1: r.push(i);
+		}
+		return r.filter((e) => e);
+	}
+	getSiteFromCanvasXY(e, t) {
+		return this.tile.getSiteByXY(Math.floor(e / this.siteSize), Math.floor(t / this.siteSize));
+	}
+	handleClick(e) {
+		if (!this.mouseEnabled || !this.pointerDown) return;
+		let t = this.view.getBoundingClientRect(), n = (e.clientX - t.left) / t.width * this.rendererWidth, r = (e.clientY - t.top) / t.height * this.rendererHeight;
+		this.getSitesFromCanvasXY(n, r, this.brushSize).forEach((e) => this.addAtom(e));
+	}
+	addAtom(e) {
+		this.selectedSite = e, e && this.curSelectedElementFunction && (e.atom = this.curSelectedElementFunction());
+	}
+	clear() {
+		this.tile.clear();
+	}
+}, h = class {
 	static NAME = "WAYFINDING";
 	static REVERSE(e) {
 		let { heading: t } = e.state;
@@ -2231,7 +2333,7 @@ var e = class {
 		let { atom: r } = e.getSite(t);
 		return r && r.state.heading ? (r.state.heading = n, !0) : !1;
 	}
-}, m = class e {
+}, g = class e {
 	static GRID = e.MAKE_REPEATER(o.DIAGONAL4WAY);
 	static SMALL_GRID = e.MAKE_REPEATER(o.DIAGONAL4WAY, 4);
 	static H_LINE = e.MAKE_REPEATER([1, 4]);
@@ -2246,7 +2348,7 @@ var e = class {
 			return n.mutate(0, i), !0;
 		};
 	}
-}, h = class {
+}, _ = class {
 	static MAKE_DECAY(e, t = 1) {
 		return (n, r) => {
 			let { age: i } = r.state;
@@ -2257,7 +2359,7 @@ var e = class {
 		let { age: i } = t.state;
 		return i > n && o.oneIn(r) ? (e.destroy(), !0) : !1;
 	}
-}, g = class {
+}, v = class {
 	static NAME = "REPEL";
 	static CREATE(e, t, n = "EMPTY", r) {
 		return (i) => {
@@ -2352,7 +2454,7 @@ var e = class {
 			return !1;
 		};
 	}
-}, _ = class e {
+}, y = class e {
 	static DOWN = e.CREATE(o.S);
 	static SIDE = e.CREATE([6, 8]);
 	static SLIP = e.CREATE(o.EQUATOR);
@@ -2375,7 +2477,7 @@ var e = class {
 			return i !== void 0 && n.swap(i);
 		};
 	}
-}, v = class e extends i {
+}, b = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "RES",
 		class: e,
@@ -2386,9 +2488,9 @@ var e = class {
 		super(e, t);
 	}
 	behave(e) {
-		super.behave(e), _.PATROL(e);
+		super.behave(e), y.PATROL(e);
 	}
-}, y = class e extends i {
+}, x = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "DREG",
 		class: e,
@@ -2408,10 +2510,10 @@ var e = class {
 		let n = t.filter(o.ADJACENT4WAY, null, !0)[0];
 		if (t.is(n, "EMPTY")) {
 			let r = o.oneIn(this.state.pDREG_CREATE), i = o.oneIn(this.state.pRES_CREATE);
-			r ? t.move(n, e.CREATE()) : i ? t.move(n, v.CREATE()) : t.swap(n);
+			r ? t.move(n, e.CREATE()) : i ? t.move(n, b.CREATE()) : t.swap(n);
 		} else (t.is(n, "DREG") && o.oneIn(this.state.pDREG_DESTROY) || o.oneIn(this.state.pANY_DESTROY)) && t.move(n);
 	}
-}, b = class e extends i {
+}, S = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "FORKBOMB",
 		symbol: "FKB",
@@ -2425,7 +2527,7 @@ var e = class {
 	behave(t) {
 		super.behave(t), t.replace(o.RANDOM(o.ADJACENT4WAY), e.CREATE({ color: (this.rd("color") + 512) % 0xffffff }));
 	}
-}, x = class e extends i {
+}, C = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "ANTIFORKBOMB",
 		symbol: "AFK",
@@ -2439,11 +2541,11 @@ var e = class {
 	behave(t) {
 		super.behave(t);
 		let n = t.filterByType(o.ADJACENT8WAY, "FORKBOMB");
-		n.length && t.mutateMany(n, e.CREATE, [{ color: (this.rd("color") + 2048) % 0xffffff }, {}]), h.DECAY(t, this, 40);
+		n.length && t.mutateMany(n, e.CREATE, [{ color: (this.rd("color") + 2048) % 0xffffff }, {}]), _.DECAY(t, this, 40);
 		let r = t.filterByType(o.ADJACENT8WAY, "ANTIFORKBOMB");
 		r.length && o.oneIn(2) && t.mutateMany(r, e.CREATE, [{ color: (this.rd("color") + 1024) % 0xaaffff }, { age: this.state.age - 1 }]);
 	}
-}, S = class e extends i {
+}, w = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SWAPLINE",
 		symbol: "SWL",
@@ -2544,12 +2646,12 @@ var e = class {
 					...r,
 					...o,
 					...s
-				], "SWAPLINE") || p.SWAP_DIRECTIONALLY(e, this, "ANY"), e.getSite(r[0]) || (this.state.phase = "DIE");
+				], "SWAPLINE") || h.SWAP_DIRECTIONALLY(e, this, "ANY"), e.getSite(r[0]) || (this.state.phase = "DIE");
 				break;
 			case "DIE": e.destroy();
 		}
 	}
-}, C = class extends i {
+}, T = class extends i {
 	constructor(e, t = {}) {
 		super(e, t), this.init();
 	}
@@ -2561,7 +2663,7 @@ var e = class {
 		let { buildPath: t, atomizer: n, totalSteps: r, transitionAge: i, age: a } = this.state, o = this.state.currentStep ?? 0, s = this.state.didSpread ?? !1, c = e.filterByType(t, "EMPTY");
 		!s && c.length && (r ? o < r && (e.mutateMany(c, this.TYPE.CREATE, [{}, { currentStep: o + 1 }]), this.state.totalSteps--) : e.mutateMany(c, this.TYPE.CREATE)), this.state.didSpread = !0, a > i && e.mutate(0, n);
 	}
-}, w = class e extends i {
+}, E = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "WALL",
 		class: e,
@@ -2615,9 +2717,9 @@ var e = class {
 		],
 		groups: ["Structural"]
 	}, { lifeSpan: 50 });
-	static MOVABLE_WALL_GRID = C.CREATOR({
+	static MOVABLE_WALL_GRID = T.CREATOR({
 		name: "MOVABLE WALL GRID",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Structural"]
 	}, {
@@ -2629,9 +2731,9 @@ var e = class {
 	}
 	init() {}
 	behave(e) {
-		super.behave(e), e.selfIs("DECAYABLE") && h.DECAY(e, this, this.state.lifeSpan ?? 100, 2);
+		super.behave(e), e.selfIs("DECAYABLE") && _.DECAY(e, this, this.state.lifeSpan ?? 100, 2);
 	}
-}, T = class e extends i {
+}, D = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "LIVING WALL",
 		class: e,
@@ -2661,7 +2763,7 @@ var e = class {
 			e.is(t[0], "EMPTY") && e.mutate(t[0], t[1]);
 		});
 	}
-}, E = class e extends i {
+}, O = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SAND",
 		symbol: "SND",
@@ -2725,9 +2827,9 @@ var e = class {
 		classifications: ["SAND", "MOVABLE"],
 		groups: ["Environment"]
 	});
-	static SAND_GRID = C.CREATOR({
+	static SAND_GRID = T.CREATOR({
 		name: "SAND GRID",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Environment"]
 	}, {
@@ -2735,15 +2837,15 @@ var e = class {
 		atomizer: e.CREATE,
 		totalSteps: 40
 	});
-	static BUBBLE = g.CREATE("SAND", o.S_QUADRANT, "EMPTY", o.N_QUADRANT);
+	static BUBBLE = v.CREATE("SAND", o.S_QUADRANT, "EMPTY", o.N_QUADRANT);
 	constructor(e, t = {}) {
 		super(e, t), this.init();
 	}
 	init() {}
 	behave(t) {
-		super.behave(t), _.DOWN(t) || _.SIDE(t), t.selfIs("BUBBLY") && e.BUBBLE(t), t.selfIs("FLOATS") ? _.FLOAT(t, 1.25) : _.SINK(t);
+		super.behave(t), y.DOWN(t) || y.SIDE(t), t.selfIs("BUBBLY") && e.BUBBLE(t), t.selfIs("FLOATS") ? y.FLOAT(t, 1.25) : y.SINK(t);
 	}
-}, D = class e extends i {
+}, k = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "WATER",
 		symbol: "SND",
@@ -2758,9 +2860,9 @@ var e = class {
 		classifications: ["WATER", "BUBBLY"],
 		groups: ["Environment"]
 	});
-	static WATER_GRID = C.CREATOR({
+	static WATER_GRID = T.CREATOR({
 		name: "WATER GRID",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Environment"]
 	}, {
@@ -2768,16 +2870,16 @@ var e = class {
 		atomizer: e.CREATE,
 		totalSteps: 40
 	});
-	static WATER_LINE = C.CREATOR({
+	static WATER_LINE = T.CREATOR({
 		name: "WATER LINE",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Environment"]
 	}, {
 		buildPath: [1, 4],
 		atomizer: e.CREATE
 	});
-	static DO_BUBBLE = g.CREATE("WATER", o.S_QUADRANT, "EMPTY", o.N_QUADRANT);
+	static DO_BUBBLE = v.CREATE("WATER", o.S_QUADRANT, "EMPTY", o.N_QUADRANT);
 	constructor(e, t = {}) {
 		super(e, t), this.init();
 	}
@@ -2785,9 +2887,9 @@ var e = class {
 		this.classifyAs("WATER");
 	}
 	behave(t) {
-		super.behave(t), _.DOWN(t) || _.SLIP(t), t.selfIs("BUBBLY") && e.DO_BUBBLE(t);
+		super.behave(t), y.DOWN(t) || y.SLIP(t), t.selfIs("BUBBLY") && e.DO_BUBBLE(t);
 	}
-}, O = class e extends i {
+}, A = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "GOOP",
 		symbol: "GOP",
@@ -2816,9 +2918,9 @@ var e = class {
 		classifications: ["GOOP", "MOVABLE"],
 		groups: ["Goopy Stuff"]
 	}, { stickyType: ["HC3-END"] });
-	static GOOP_GRID = C.CREATOR({
+	static GOOP_GRID = T.CREATOR({
 		name: "GOOP GRID",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Goopy Stuff"]
 	}, {
@@ -2826,12 +2928,12 @@ var e = class {
 		atomizer: e.LIFE_GOOP,
 		totalSteps: 40
 	});
-	static ATTRACT = g.MAKE_ATTRACTOR(["GOOP"], [
+	static ATTRACT = v.MAKE_ATTRACTOR(["GOOP"], [
 		...o.LAYER2,
 		...o.LAYER3,
 		...o.LAYER4
 	]);
-	static AVOID = g.MAKE_AVOIDER(["GOOP"], [...o.LAYER1], [
+	static AVOID = v.MAKE_AVOIDER(["GOOP"], [...o.LAYER1], [
 		...o.LAYER2,
 		...o.LAYER3,
 		...o.LAYER4
@@ -2840,7 +2942,7 @@ var e = class {
 		super(e, t), this.init();
 	}
 	init() {
-		this.state.stickyType || (this.state.stickyType = ["GOOP"]), this.state.attractor = g.MAKE_ATTRACTOR(this.state.stickyType, [
+		this.state.stickyType || (this.state.stickyType = ["GOOP"]), this.state.attractor = v.MAKE_ATTRACTOR(this.state.stickyType, [
 			9,
 			10,
 			11,
@@ -2873,7 +2975,7 @@ var e = class {
 			38,
 			39,
 			40
-		]), this.state.avoider = g.MAKE_AVOIDER(this.state.stickyType, [
+		]), this.state.avoider = v.MAKE_AVOIDER(this.state.stickyType, [
 			1,
 			2,
 			3,
@@ -2904,7 +3006,7 @@ var e = class {
 	behave(t) {
 		super.behave(t), t.filterByType(o.ALLADJACENT, [...this.state.stickyType, "GOOP"]).length, !this.state.attractor(t, this) && !this.state.avoider(t, this) && e.ATTRACT(t, this);
 	}
-}, k = class e extends i {
+}, j = class e extends i {
 	static N = e.CREATOR({
 		name: "DIRECTOR N",
 		symbol: "DTR",
@@ -3106,11 +3208,11 @@ var e = class {
 	behave(e) {
 		super.behave(e), this.state.directableTypes && this.state.directableTypes.forEach((t) => {
 			e.filter(o.ALLADJACENT, t).forEach((t) => {
-				p.DIRECT(e, t, this.state.pointing);
+				h.DIRECT(e, t, this.state.pointing);
 			});
-		}), e.selfIs("DECAYABLE") && h.DECAY(e, this, this.state.lifeSpan ?? 100, 2);
+		}), e.selfIs("DECAYABLE") && _.DECAY(e, this, this.state.lifeSpan ?? 100, 2);
 	}
-}, A = class e extends i {
+}, M = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "LOOPER",
 		symbol: "LPR",
@@ -3126,14 +3228,14 @@ var e = class {
 		classifications: ["WONKY", "LOOPER"],
 		groups: ["Life"]
 	});
-	static LOOP_WALL = w.CREATOR({
+	static LOOP_WALL = E.CREATOR({
 		name: "LOOP WALL",
-		class: w,
+		class: E,
 		color: 6689177,
 		classifications: ["DECAYABLE", "MOVABLE"]
 	}, { lifeSpan: 150 });
-	static LOOP_DIRECTOR = (e) => k.DIRECTORS_MAP.get(f.turnRight(e))({ classifications: ["LOOP DIRECTOR", "DECAYABLE"] }, { lifeSpan: 100 });
-	static REPEL_DIRECTIONAL = g.MAKE_REPELLER(["DIRECTIONAL"], [
+	static LOOP_DIRECTOR = (e) => j.DIRECTORS_MAP.get(f.turnRight(e))({ classifications: ["LOOP DIRECTOR", "DECAYABLE"] }, { lifeSpan: 100 });
+	static REPEL_DIRECTIONAL = v.MAKE_REPELLER(["DIRECTIONAL"], [
 		1,
 		2,
 		3,
@@ -3173,20 +3275,20 @@ var e = class {
 		super.behave(t), e.REPEL_DIRECTIONAL(t, this), t.selfIs("WONKY") ? this.behaveAsWonky(t) : this.behaveAsLooper(t);
 	}
 	behaveAsLooper(t) {
-		if (!this.state.heading) p.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS_PRIMARY)), this.state.moves = 0;
+		if (!this.state.heading) h.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS_PRIMARY)), this.state.moves = 0;
 		else {
 			let n = this.state.moves % 2 != 0, r;
-			this.makeBigTail(t), n && (r = e.LOOP_DIRECTOR(this.state.heading)), p.MOVE_DIRECTIONALLY(t, this, [
+			this.makeBigTail(t), n && (r = e.LOOP_DIRECTOR(this.state.heading)), h.MOVE_DIRECTIONALLY(t, this, [
 				"LOOP WALL",
 				"LOOP DIRECTOR",
 				"EMPTY"
-			], r), this.state.moves++, this.state.moves % 8 == 0 && p.VEER_RIGHT(this);
+			], r), this.state.moves++, this.state.moves % 8 == 0 && h.VEER_RIGHT(this);
 		}
 	}
 	behaveAsWonky(e) {
-		this.state.heading ? (p.MOVE_DIRECTIONALLY(e, this, ["DECAY WALL", "EMPTY"], k.DIRECTORS_MAP.get(f.turnRight(this.state.heading))({ classifications: ["DECAY WALL", "DECAYABLE"] }, { lifeSpan: 50 })), this.state.age % 5 == 0 && p.SLIGHT_RIGHT(this)) : (p.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS)), this.state.moves = 0);
+		this.state.heading ? (h.MOVE_DIRECTIONALLY(e, this, ["DECAY WALL", "EMPTY"], j.DIRECTORS_MAP.get(f.turnRight(this.state.heading))({ classifications: ["DECAY WALL", "DECAYABLE"] }, { lifeSpan: 50 })), this.state.age % 5 == 0 && h.SLIGHT_RIGHT(this)) : (h.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS)), this.state.moves = 0);
 	}
-}, j = class e extends i {
+}, N = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "BEIN",
 		symbol: "BNG",
@@ -3201,7 +3303,7 @@ var e = class {
 	behave(e) {
 		super.behave(e);
 	}
-}, M = class e extends i {
+}, P = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SIGNAL",
 		class: e,
@@ -3274,16 +3376,16 @@ var e = class {
 	}
 	init() {}
 	behave(e) {
-		super.behave(e), e.selfIs("DECAYABLE") && h.DECAY(e, this, this.state.lifeSpan ?? 50, 2), this.state.heading || p.SET_DIRECTION(this, f.RANDOM()), p.MOVE_DIRECTIONALLY(e, this);
+		super.behave(e), e.selfIs("DECAYABLE") && _.DECAY(e, this, this.state.lifeSpan ?? 50, 2), this.state.heading || h.SET_DIRECTION(this, f.RANDOM()), h.MOVE_DIRECTIONALLY(e, this);
 	}
-}, N = class {
+}, F = class {
 	static SENSE(e, t, n = o.ALLADJACENT, r = 1, i = 1) {
 		let a = e.howMany(n, t);
 		return !(a < r || a > i);
 	}
 	static SIGNAL(e, t, n) {
 		let r = o.RANDOM(o.LAYER3);
-		e.is(r, "EMPTY") && e.mutate(r, M.CREATE, [{}, {
+		e.is(r, "EMPTY") && e.mutate(r, P.CREATE, [{}, {
 			heading: f.indexToDirection(r),
 			signalType: t,
 			message: n
@@ -3300,7 +3402,7 @@ var e = class {
 			signalDirection: s
 		};
 	}
-}, P = class e extends i {
+}, I = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "WANDERER",
 		class: e,
@@ -3351,9 +3453,9 @@ var e = class {
 		],
 		groups: ["Swamp"]
 	});
-	static BIRD_WING = w.CREATOR({
+	static BIRD_WING = E.CREATOR({
 		name: "BIRD WING",
-		class: w,
+		class: E,
 		color: 3836895,
 		classifications: [
 			"DECAYABLE",
@@ -3362,15 +3464,15 @@ var e = class {
 			"TAIL"
 		]
 	}, { lifeSpan: 2 });
-	static FLY_TAIL = w.CREATOR({
+	static FLY_TAIL = E.CREATOR({
 		name: "FLY TAIL",
-		class: w,
+		class: E,
 		color: 0x991144,
 		classifications: ["DECAYABLE", "TAIL"]
 	}, { lifeSpan: 10 });
-	static MOSQUITO_TAIL = w.CREATOR({
+	static MOSQUITO_TAIL = E.CREATOR({
 		name: "MOSQUITO TAIL",
-		class: w,
+		class: E,
 		color: 5601024,
 		classifications: ["DECAYABLE", "TAIL"]
 	}, { lifeSpan: 10 });
@@ -3402,7 +3504,7 @@ var e = class {
 	behave(e) {
 		if (super.behave(e), this.state.heading) {
 			let t = f.getInFront(this.state.heading)[0];
-			e.is(t, "MOVABLE") && g.MAKE_REPELLER(["MOVABLE"], [t], e.shuffleSites([
+			e.is(t, "MOVABLE") && v.MAKE_REPELLER(["MOVABLE"], [t], e.shuffleSites([
 				9,
 				10,
 				11,
@@ -3428,11 +3530,11 @@ var e = class {
 		else if (e.selfIs("FLOCKER")) this.behaveAsFlocker(e);
 		else {
 			if (!this.state.heading) {
-				p.SET_DIRECTION(this, f.RANDOM());
+				h.SET_DIRECTION(this, f.RANDOM());
 				return;
 			}
-			if (N.SENSE(e, "WALL", o.ADJACENT8WAY)) {
-				this.state.senseCount++, this.state.senseCount > 1 && (N.SIGNAL(e, "BECKON", {
+			if (F.SENSE(e, "WALL", o.ADJACENT8WAY)) {
+				this.state.senseCount++, this.state.senseCount > 1 && (F.SIGNAL(e, "BECKON", {
 					senderId: this.state.uid,
 					senderType: this.TYPE,
 					signalType: "BECKON",
@@ -3440,57 +3542,57 @@ var e = class {
 				}), this.state.senseCount = 0);
 				return;
 			}
-			let t = N.RECEIVE_SIGNAL(e, this, o.ALLADJACENT);
+			let t = F.RECEIVE_SIGNAL(e, this, o.ALLADJACENT);
 			if (t && (console.log(t), this.state.heading = t.signalDirection), !e.exists(f.getInFront(this.state.heading)[0])) {
-				p.REVERSE(this), p.SLIGHT_RANDOMLY(this);
+				h.REVERSE(this), h.SLIGHT_RANDOMLY(this);
 				return;
 			}
-			p.MOVE_DIRECTIONALLY(e, this) || p.SLIGHT_RANDOMLY(this);
+			h.MOVE_DIRECTIONALLY(e, this) || h.SLIGHT_RANDOMLY(this);
 		}
 	}
 	behaveAsFly(t) {
 		this.state.heading ? ([f.getDirectionalMove(f.turnRight(this.state.heading), !0), f.getDirectionalMove(f.turnLeft(this.state.heading), !0)].forEach((n) => {
 			t.is(n, "EMPTY") && t.replace(n, e.FLY_TAIL());
-		}), p.MOVE_DIRECTIONALLY(t, this, "EMPTY", e.FLY_TAIL()), o.oneIn(2) && p.SLIGHT_RANDOMLY(this)) : p.SET_DIRECTION(this, f.RANDOM());
+		}), h.MOVE_DIRECTIONALLY(t, this, "EMPTY", e.FLY_TAIL()), o.oneIn(2) && h.SLIGHT_RANDOMLY(this)) : h.SET_DIRECTION(this, f.RANDOM());
 	}
 	behaveAsMosquito(t) {
-		this.state.heading ? (p.MOVE_DIRECTIONALLY(t, this, "EMPTY", e.MOSQUITO_TAIL()), p.SLIGHT_RANDOMLY(this)) : p.SET_DIRECTION(this, f.RANDOM());
+		this.state.heading ? (h.MOVE_DIRECTIONALLY(t, this, "EMPTY", e.MOSQUITO_TAIL()), h.SLIGHT_RANDOMLY(this)) : h.SET_DIRECTION(this, f.RANDOM());
 	}
 	behaveAsBird(t) {
-		if (!this.state.heading) p.SET_DIRECTION(this, f.RANDOM());
+		if (!this.state.heading) h.SET_DIRECTION(this, f.RANDOM());
 		else {
 			let n = t.filter(o.ALLADJACENT, "BIRD", !0)[0];
 			n && (this.state.heading = t.getSite(n).atom.state.heading ?? this.state.heading), [f.getDirectionalMove(f.turnRight(this.state.heading), !0), f.getDirectionalMove(f.turnLeft(this.state.heading), !0)].forEach((n) => {
 				t.is(n, "EMPTY") && t.replace(n, e.BIRD_WING({}, { heading: this.state.heading }));
-			}), p.MOVE_DIRECTIONALLY(t, this, "EMPTY") ? o.oneIn(4) && p.SLIGHT_RANDOMLY(this) : p.REVERSE(this);
+			}), h.MOVE_DIRECTIONALLY(t, this, "EMPTY") ? o.oneIn(4) && h.SLIGHT_RANDOMLY(this) : h.REVERSE(this);
 		}
 	}
 	behaveAsFlocker(e) {
 		if (console.log("flocker"), !this.state.heading) {
-			p.SET_DIRECTION(this, f.RANDOM());
+			h.SET_DIRECTION(this, f.RANDOM());
 			return;
 		}
 		if (!e.exists(f.getInFront(this.state.heading)[0])) {
-			p.REVERSE(this), p.SLIGHT_RANDOMLY(this);
+			h.REVERSE(this), h.SLIGHT_RANDOMLY(this);
 			return;
 		}
 		let t = e.filter(f.getInFront(this.state.heading, !0), "FLCOKER", !0)?.[0];
-		t ? this.state.heading = e.getSite(t).atom.state.heading : o.oneIn(100) && p.SLIGHT_RANDOMLY(this);
+		t ? this.state.heading = e.getSite(t).atom.state.heading : o.oneIn(100) && h.SLIGHT_RANDOMLY(this);
 		let n = e.filter(f.getBehind(this.state.heading, !0), "FLOCKER", !1);
 		n.length > 0 && n.forEach((t) => {
 			e.getSite(t).atom.state.heading = this.state.heading;
-		}), p.MOVE_DIRECTIONALLY(e, this) || p.SLIGHT_RANDOMLY(this), this.state.setColor();
+		}), h.MOVE_DIRECTIONALLY(e, this) || h.SLIGHT_RANDOMLY(this), this.state.setColor();
 	}
 	behaveAsSwampData(e) {
-		this.state.heading ? (e.filter(f.getInFront(this.state.heading), "EMPTY").length && p.REVERSE(this), o.oneIn(10) && (p.SWAP_DIRECTIONALLY(e, this, "SWAMP"), p.SLIGHT_RANDOMLY(this))) : p.SET_DIRECTION(this, f.RANDOM());
+		this.state.heading ? (e.filter(f.getInFront(this.state.heading), "EMPTY").length && h.REVERSE(this), o.oneIn(10) && (h.SWAP_DIRECTIONALLY(e, this, "SWAMP"), h.SLIGHT_RANDOMLY(this))) : h.SET_DIRECTION(this, f.RANDOM());
 	}
 	blazeTrail(e) {
 		if (this.state.heading) {
 			let t = f.getInFront(f.turnLeft(this.state.heading))[1], n = f.getInFront(f.turnRight(this.state.heading))[1];
-			e.is(t, "EMPTY") ? e.mutate(t, w.MOVABLE_WALL) : e.is(t, "MOVABLE WALL") && e.mutate(t, a.CREATE), e.is(n, "EMPTY") ? e.mutate(n, w.MOVABLE_WALL) : e.is(n, "MOVABLE WALL") && e.mutate(n, a.CREATE);
+			e.is(t, "EMPTY") ? e.mutate(t, E.MOVABLE_WALL) : e.is(t, "MOVABLE WALL") && e.mutate(t, a.CREATE), e.is(n, "EMPTY") ? e.mutate(n, E.MOVABLE_WALL) : e.is(n, "MOVABLE WALL") && e.mutate(n, a.CREATE);
 		}
 	}
-}, F = class e extends i {
+}, L = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "DIRECTOR WALL",
 		symbol: "DRWL",
@@ -3509,17 +3611,17 @@ var e = class {
 			...o.LAYER2,
 			...o.LAYER3
 		], ["EMPTY", "DIRECTOR"]);
-		t.length > 0 && e.mutateMany(t, w.CREATE);
+		t.length > 0 && e.mutateMany(t, E.CREATE);
 		let n = e.filterByType(o.LAYER4, "EMPTY");
 		if (n.length > 0 && n.forEach((t) => {
 			let n = f.indexToDirection(t), r = f.turnLeft(n);
-			e.mutate(t, k.DIRECTORS_MAP.get(r));
+			e.mutate(t, j.DIRECTORS_MAP.get(r));
 		}), o.oneIn(1e3)) {
 			let t = e.filterByType(o.LAYER4, "DIRECTOR");
 			e.destroy(e.random(t));
 		}
 	}
-}, I = class e extends i {
+}, R = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "DIRDIR",
 		symbol: "DDIR",
@@ -3550,15 +3652,15 @@ var e = class {
 		}
 		let t = e.filterByType(o.ALLADJACENT, this.state?.directableTypes ?? ["DIRECTABLE"]);
 		if (t.length > 0) {
-			let n = t[0], r = p.DIRECT(e, n, this.state?.pointing ?? f.reverse(this.state.heading));
+			let n = t[0], r = h.DIRECT(e, n, this.state?.pointing ?? f.reverse(this.state.heading));
 			if (this.state.once && r) {
 				e.destroy(0);
 				return;
 			}
 		}
-		this.state.heading && (p.MOVE_DIRECTIONALLY(e, this, this.state.direction) || (this.state.heading = f.slightRandom(this.state.heading)));
+		this.state.heading && (h.MOVE_DIRECTIONALLY(e, this, this.state.direction) || (this.state.heading = f.slightRandom(this.state.heading)));
 	}
-}, L = class e extends i {
+}, z = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SWAMP WORKER",
 		symbol: "SWK",
@@ -3577,9 +3679,9 @@ var e = class {
 	behave(e) {
 		super.behave(e);
 		let t = e.filterByType(o.ADJACENT8WAY, "SWAMP WORKER");
-		e.filterByType(o.ALLADJACENT, "OFSWAMP").length < o.ALLADJACENT.length * .4 || t.length ? e.mutate(0, R.CREATE) : this.state.heading ? p.SWAP_DIRECTIONALLY(e, this, "SWAMP") ? p.VEER_RIGHT(this) : p.SLIGHT_RIGHT(this) : p.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS_PRIMARY));
+		e.filterByType(o.ALLADJACENT, "OFSWAMP").length < o.ALLADJACENT.length * .4 || t.length ? e.mutate(0, B.CREATE) : this.state.heading ? h.SWAP_DIRECTIONALLY(e, this, "SWAMP") ? h.VEER_RIGHT(this) : h.SLIGHT_RIGHT(this) : h.SET_DIRECTION(this, f.RANDOM(f.DIRECTIONS_PRIMARY));
 	}
-}, R = class e extends i {
+}, B = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SWAMP",
 		class: e,
@@ -3591,9 +3693,9 @@ var e = class {
 		],
 		groups: ["Swamp"]
 	});
-	static BOG = w.CREATOR({
+	static BOG = E.CREATOR({
 		name: "BOG",
-		class: w,
+		class: E,
 		classifications: ["DECAYABLE"],
 		color: 1320454
 	}, { lifeSpan: 45 });
@@ -3606,13 +3708,13 @@ var e = class {
 	behave(t) {
 		super.behave(t);
 		let n = t.filterByType(o.ADJACENT8WAY, "SWAMPLING"), r = t.filterByType(o.ADJACENT8WAY, "OFSWAMP"), i = t.filterByType(o.ALLADJACENT, "SWAMP");
-		!this.state.made && i.length === o.ALLADJACENT.length ? (this.state.made = !0, t.mutate(0, L.CREATE)) : n.length > 0 ? (this.state.age = 0, o.oneIn(6) && this.grow(t)) : t.selfIs("DECAYABLE") && r.length < 7 ? h.DECAY(t, this, this.state.lifeSpan) && t.mutate(0, e.BOG) : this.state.age = 0;
+		!this.state.made && i.length === o.ALLADJACENT.length ? (this.state.made = !0, t.mutate(0, z.CREATE)) : n.length > 0 ? (this.state.age = 0, o.oneIn(6) && this.grow(t)) : t.selfIs("DECAYABLE") && r.length < 7 ? _.DECAY(t, this, this.state.lifeSpan) && t.mutate(0, e.BOG) : this.state.age = 0;
 	}
 	grow(e) {
 		let t = e.filterByType(o.ADJACENT4WAY, "EMPTY");
 		t.length && e.mutate(e.random(t), this.TYPE.CREATE);
 	}
-}, z = class e extends i {
+}, V = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SWAMPLING",
 		class: e,
@@ -3628,14 +3730,14 @@ var e = class {
 		super(e, t);
 	}
 	behave(e) {
-		if (super.behave(e), this.state.heading) e.filterByType(o.ADJACENT8WAY, "EMPTY").length > 1 && p.SLIGHT_RIGHT(this), p.SWAP_DIRECTIONALLY(e, this, "SWAMP"), o.oneIn(1.5) && p.SLIGHT_RIGHT(this);
+		if (super.behave(e), this.state.heading) e.filterByType(o.ADJACENT8WAY, "EMPTY").length > 1 && h.SLIGHT_RIGHT(this), h.SWAP_DIRECTIONALLY(e, this, "SWAMP"), o.oneIn(1.5) && h.SLIGHT_RIGHT(this);
 		else {
-			p.SET_DIRECTION(this, f.RANDOM());
+			h.SET_DIRECTION(this, f.RANDOM());
 			let t = e.filterByType(o.ADJACENT8WAY, "EMPTY");
-			t.length && e.mutateMany(t, R.CREATE);
+			t.length && e.mutateMany(t, B.CREATE);
 		}
 	}
-}, B = class e extends i {
+}, H = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SENTRY",
 		class: e,
@@ -3648,11 +3750,11 @@ var e = class {
 	}
 	init() {}
 	behave(e) {
-		super.behave(e), this.state.heading ? (p.MOVE_DIRECTIONALLY(e, this), p.SLIGHT_RANDOMLY(this)) : p.SET_DIRECTION(this, f.RANDOM());
+		super.behave(e), this.state.heading ? (h.MOVE_DIRECTIONALLY(e, this), h.SLIGHT_RANDOMLY(this)) : h.SET_DIRECTION(this, f.RANDOM());
 		let t = e.filter(o.ALLADJACENT, "FORKBOMB", !0);
-		t.length && e.mutate(t[0], x.CREATE);
+		t.length && e.mutate(t[0], C.CREATE);
 	}
-}, V = class e extends i {
+}, U = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "HARDCELL3x16",
 		symbol: "HC3",
@@ -3758,7 +3860,7 @@ var e = class {
 			if (!this.isRoot()) {
 				let e = this.shouldMove(t);
 				if (e) {
-					p.MOVE_IN_DIRECTION(t, this, e);
+					h.MOVE_IN_DIRECTION(t, this, e);
 					return;
 				}
 			}
@@ -3835,7 +3937,7 @@ var e = class {
 		let i = t.filter(r, this.localType(), !0)?.[0];
 		if (i) return e.CELL_DIRECTION_MAP.get(i);
 	}
-}, H = class e extends i {
+}, W = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "SWAPWORM",
 		symbol: "SWP",
@@ -3972,29 +4074,29 @@ var e = class {
 	}
 	move(e) {
 		if (this.state?.status === "HELD") return !1;
-		if (!this.state.heading) p.SET_DIRECTION(this, f.RANDOM());
+		if (!this.state.heading) h.SET_DIRECTION(this, f.RANDOM());
 		else if (o.oneIn(2)) {
 			let t = f.getDirectionalMove(this.state.heading, !0), n = !1;
-			return e.is(t, "EMPTY") && (n = e.move(t, this.makeGrowTemp(t))), this.state?.status !== "DIRECTED" && o.oneIn(10) && p.SLIGHT_RANDOMLY(this), n ? this.state.behind = o.OPPOSITES[t] : p.SLIGHT_RANDOMLY(this), n;
+			return e.is(t, "EMPTY") && (n = e.move(t, this.makeGrowTemp(t))), this.state?.status !== "DIRECTED" && o.oneIn(10) && h.SLIGHT_RANDOMLY(this), n ? this.state.behind = o.OPPOSITES[t] : h.SLIGHT_RANDOMLY(this), n;
 		}
 		return !1;
 	}
-}, U = class e extends i {
+}, G = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "WORMTRAP",
 		class: e,
 		color: 8930542,
 		groups: ["Structural"]
 	});
-	static BUILDER = C.CREATOR({
+	static BUILDER = T.CREATOR({
 		name: "WORM TRAP WALL",
-		class: C,
+		class: T,
 		color: 1184018,
 		groups: ["Misc"]
 	}, {
 		buildPath: [4],
 		totalSteps: 5,
-		atomizer: w.CREATE,
+		atomizer: E.CREATE,
 		transitionAge: 1
 	});
 	constructor(e, t = {}) {
@@ -4019,11 +4121,11 @@ var e = class {
 				if (t.is(2, "WORM TRAP WALL")) return;
 				if (t.is(2, "WALL")) t.swap(4);
 				else {
-					t.mutateMany([2, 3], w.CREATE), this.state.status = "DONE";
+					t.mutateMany([2, 3], E.CREATE), this.state.status = "DONE";
 					return;
 				}
 		}
-		t.selfIs("DECAYABLE") && h.DECAY(t, this, this.state.lifeSpan ?? 100, 2);
+		t.selfIs("DECAYABLE") && _.DECAY(t, this, this.state.lifeSpan ?? 100, 2);
 	}
 	captureWorm(e) {
 		let t = e.filter([
@@ -4050,11 +4152,11 @@ var e = class {
 				30,
 				37
 			], "EMPTY");
-			return e.mutateMany(r, w.CREATE), n.state.status = "DIRECTED", this.state.status = "HOLDING", !0;
+			return e.mutateMany(r, E.CREATE), n.state.status = "DIRECTED", this.state.status = "HOLDING", !0;
 		}
 		return !1;
 	}
-}, W = class e extends i {
+}, K = class e extends i {
 	static CREATE = e.CREATOR({
 		name: "MESHNET",
 		symbol: "MNT",
@@ -4062,8 +4164,8 @@ var e = class {
 		color: 0xee2211,
 		groups: ["MFM"]
 	});
-	static ATTRACT = g.MAKE_ATTRACTOR(["MESHNET"], o.ALLADJACENT);
-	static AVOID = g.MAKE_AVOIDER(["MESHNET"], [
+	static ATTRACT = v.MAKE_ATTRACTOR(["MESHNET"], o.ALLADJACENT);
+	static AVOID = v.MAKE_AVOIDER(["MESHNET"], [
 		...o.LAYER1,
 		...o.LAYER2,
 		...o.LAYER3
@@ -4104,4 +4206,4 @@ var e = class {
 		} else this.state.hadData && !this.state.hasData && (this.state.color = 0), this.state.inactivityCounter > 1e3 && (this.state.inactivityCounter = 0, t.swap(t.random(o.ALLADJACENT)));
 	}
 };
-export { x as AntiForkBomb, j as Bein, m as Build, C as Builder, d as CapabilityRegistry, y as DReg, h as Decay, I as DirectionalDirector, k as Director, F as DirectorWall, i as Element, e as ElementRegistry, a as Empty, o as EventWindow, b as ForkBomb, O as Goop, V as HardCell3, T as LivingWall, A as Looper, W as MeshNet, g as Repel, v as Res, E as Sand, B as Sentry, M as Signal, s as Site, R as Swamp, L as SwampWorker, z as Swampling, _ as Swap, S as SwapLine, H as SwapWorm, l as Tile, u as VirtualEventWindow, w as Wall, P as Wanderer, D as Water, f as Wayfinder, p as Wayfinding, U as WormTrap };
+export { C as AntiForkBomb, N as Bein, g as Build, T as Builder, m as CanvasGridRenderer, d as CapabilityRegistry, x as DReg, _ as Decay, R as DirectionalDirector, j as Director, L as DirectorWall, i as Element, e as ElementRegistry, a as Empty, o as EventWindow, S as ForkBomb, A as Goop, U as HardCell3, D as LivingWall, M as Looper, K as MeshNet, v as Repel, b as Res, O as Sand, H as Sentry, P as Signal, s as Site, B as Swamp, z as SwampWorker, V as Swampling, y as Swap, w as SwapLine, W as SwapWorm, l as Tile, u as VirtualEventWindow, E as Wall, I as Wanderer, k as Water, f as Wayfinder, h as Wayfinding, G as WormTrap };

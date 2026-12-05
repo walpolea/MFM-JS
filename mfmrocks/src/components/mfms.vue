@@ -63,10 +63,9 @@
 <script setup>
 
   import { ref, onMounted, watch } from 'vue';
-  import { Tile, ElementRegistry } from 'mfm-js';
+  import { Tile, ElementRegistry, CanvasGridRenderer } from 'mfm-js';
 
   import { PixiRenderer } from '/src/scripts/renderers/pixi/renderer.ts';
-  import { CanvasGridRenderer } from '/src/scripts/renderers/canvas/renderer.ts';
 
   const showControls = ref(true);
   const toggleControls = () => showControls.value = !showControls.value;

@@ -6,6 +6,8 @@ export { EventWindow } from './mfm/EventWindow';
 export { VirtualEventWindow } from './mfm/VirtualEventWindow';
 export { CapabilityRegistry } from './mfm/Capability';
 export { Wayfinder } from './mfm/Wayfinder';
+export { CanvasGridRenderer } from './renderers/CanvasGridRenderer';
+export type { GridRenderer } from './renderers/GridRenderer';
 export { Wayfinding } from './capabilities/Wayfinding';
 export { Build } from './capabilities/Build';
 export { Decay } from './capabilities/Decay';
