@@ -210,7 +210,7 @@
       findElement(name) {
         return ElementRegistry.getType(name);
       },
-      processParams() {
+      async processParams() {
         let params = new URLSearchParams(document.location.search);
         const possibleKeys = ["size", "atoms", "speed", "selected"];
 
@@ -218,7 +218,7 @@
           const [w, h] = params.get('size').split(',').map(v => parseInt(v));
 
           if (w && h && w > 0 && h > 0 && w < 513 && h < 513) {
-            this.setGridSize(params.get('size'));
+            await this.setGridSize(params.get('size'));
           }
         }
 
