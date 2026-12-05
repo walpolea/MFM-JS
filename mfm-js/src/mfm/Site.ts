@@ -8,9 +8,20 @@ export class Site {
   id: string;
 
   atom: Element;
-  baseAtom: Element;
+  private declare _baseAtom: Element;
   //the tile needs to seed the EventWindow
   ew: EventWindow;
+
+  get baseAtom(): Element {
+    if (!this._baseAtom) {
+      this._baseAtom = Empty.CREATE();
+    }
+    return this._baseAtom;
+  }
+
+  set baseAtom(atom: Element) {
+    this._baseAtom = atom;
+  }
 
   constructor(_loc: TileCoordinate) {
     this.location = _loc;
@@ -20,7 +31,6 @@ export class Site {
 
   create() {
     this.atom = Empty.CREATE();
-    this.baseAtom = Empty.CREATE();
   }
 
   swapAtoms(targetSite: Site): boolean {

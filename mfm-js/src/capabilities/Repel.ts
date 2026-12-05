@@ -28,28 +28,24 @@ export class Repel {
     fromIndexes: EWIndex[] = [1, 2, 3, 4, 5, 6, 7, 8],
     toIndexes: EWIndex[] = [37, 38, 39, 40, 25, 26, 27, 28]
   ) {
+    if (fromIndexes.length > toIndexes.length) {
+      throw new Error("fromSet must be less than or equal to length of toSet");
+    }
+
+    const repelMap = new Map<EWIndex, EWIndex>();
+    fromIndexes.forEach((fromIndex, i) => repelMap.set(fromIndex, toIndexes[i]));
+
     return (ew: EventWindow, self: Element): boolean => {
       const repelTypes = self.state.repelTypes ?? _repelTypes;
-
-      if (fromIndexes.length > toIndexes.length) {
-        throw new Error("fromSet must be less than or equal to length of toSet");
-      }
-
       const repellers: EWIndex[] = ew.filter(fromIndexes, repelTypes);
       const emptyDests: EWIndex[] = ew.filter(toIndexes, "EMPTY");
 
       if (repellers.length && emptyDests.length) {
-        const repelMap = Object.fromEntries(
-          fromIndexes.map((fi, i) => {
-            return [fi, toIndexes[i]];
-          })
-        );
-
         let moved = false;
 
         repellers.forEach((target) => {
           if (!moved) {
-            const toSite: EWIndex = repelMap[target];
+            const toSite: EWIndex = repelMap.get(target);
             //try to repel in the opposing direction
             if (emptyDests.includes(toSite)) {
               moved = ew.move(toSite, undefined, target);
@@ -73,23 +69,16 @@ export class Repel {
     fromIndexes: EWIndex[] = [1, 2, 3, 4, 5, 6, 7, 8],
     toIndexes: EWIndex[] = [40, 39, 38, 37, 28, 27, 26, 25]
   ) {
+    if (fromIndexes.length > toIndexes.length) {
+      throw new Error("fromSet must be less than or equal to length of toSet");
+    }
+
     return (ew: EventWindow, self: Element): boolean => {
       const repelTypes = self.state.repelTypes ?? _repelTypes;
-
-      if (fromIndexes.length > toIndexes.length) {
-        throw new Error("fromSet must be less than or equal to length of toSet");
-      }
-
       const repellers: EWIndex[] = ew.filter(fromIndexes, repelTypes);
       const emptyDests: EWIndex[] = ew.filter(toIndexes, "EMPTY");
 
       if (repellers.length && emptyDests.length) {
-        const repelMap = Object.fromEntries(
-          fromIndexes.map((fi, i) => {
-            return [fi, toIndexes[i]];
-          })
-        );
-
         let moved = false;
         repellers.forEach((target) => {
           if (!moved) {

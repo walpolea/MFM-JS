@@ -195,8 +195,17 @@ export class EventWindow {
     .set("all", EventWindow.ALL);
 
   origin: Site;
-  window: Site[];
+  tile: Tile;
+  windowOffset: number;
   offsetOrigin: EWIndex = 0;
+
+  get window(): Site[] {
+    const window = new Array<Site>(EventWindow.WINDOW_OFFSETS.length);
+    for (let i = 0; i < window.length; i++) {
+      window[i] = this.getSite(i as EWIndex);
+    }
+    return window;
+  }
 
   constructor(_tile: Tile, _origin: ICoordinate) {
     if( _tile ) {
@@ -205,57 +214,50 @@ export class EventWindow {
   }
 
   private makeWindow(tile: Tile, origin: ICoordinate) {
+    this.tile = tile;
     this.origin = tile.getSiteByCoordinate(origin);
-
-    this.window = new Array<Site>(41);
-
-    //use event window template offsets to build the rest of the event window
-    let offset: ICoordinate;
-    let site: Site;
-    const wolen: number = EventWindow.WINDOW_OFFSETS.length;
-
-    for (let i = 0; i < wolen; i++) {
-      offset = EventWindow.WINDOW_OFFSETS[i];
-      site = tile.getSiteByCoordinate(this.offsetFromOrigin(origin, offset));
-
-      this.window[i] = site;
-    }
-  }
-
-  //get relative offset ICoordinate from absolute ICoordinate
-  //this should only be used by the makeWindow function to translate a picked site into
-  //a full event window of sites
-  private offsetFromOrigin(origin: ICoordinate, offset: ICoordinate): ICoordinate {
-    return { y: origin.y + offset.y, x: origin.x + offset.x };
+    this.windowOffset = tile.getSiteIndexByCoordinate(origin) * EventWindow.WINDOW_OFFSETS.length;
   }
 
   //get site by specific window index
   getSite(index: EWIndex): Site {
-    return this.window[index] ?? undefined;
+    const siteIndex = this.tile.eventWindowIndexes[this.windowOffset + index];
+    return siteIndex >= 0 ? this.tile.sitesArray[siteIndex] : undefined;
   }
 
   getSites(indexes: EWIndex[]): Site[] {
-    return indexes.map( i => this.window[i] ?? undefined);
+    return indexes.map((i) => this.getSite(i));
   }
 
   //get indexes of subset (of type) and possible only 1 random of the result
   //extremely useful in searching the event window for circumstances of element types
   filter(subset: EWIndex[], type: string | string[] | IElementType | IElementType[] = undefined, oneRandom: boolean = false): EWIndex[] {
-    let candidates: EWIndex[] = this.getSubsetIndexes(subset);
-
-    //proxy for getSubset I guess
-    if (!type && !oneRandom) {
-      return candidates;
+    if (!subset) {
+      return [];
     }
 
-    //filter by type
-    if (type) {
-      candidates = this.filterByType(candidates, type);
-    }
-
-    //return array of just 1 random site from filtered
     if (oneRandom) {
-      return [this.random(candidates)];
+      let candidateCount = 0;
+      let chosen: EWIndex | undefined;
+
+      for (const index of subset) {
+        const site = this.getSite(index);
+        if (!site || (type && !site.atom.is(type))) continue;
+
+        candidateCount++;
+        if (Math.random() < 1 / candidateCount) {
+          chosen = index;
+        }
+      }
+
+      return chosen === undefined ? [] : [chosen];
+    }
+
+    const candidates: EWIndex[] = [];
+    for (const index of subset) {
+      const site = this.getSite(index);
+      if (!site || (type && !site.atom.is(type))) continue;
+      candidates.push(index);
     }
 
     return candidates;
@@ -271,23 +273,28 @@ export class EventWindow {
   }
 
   filterByType(indexes: EWIndex[], type: string | string[] | IElementType | IElementType[]): EWIndex[] {
-    return indexes.filter((siteIndex) => {
+    const filtered: EWIndex[] = [];
+    for (const siteIndex of indexes) {
       const site: Site = this.getSite(siteIndex);
-      return site && site.atom.is(type) ? true : false;
-    });
+      if (site && site.atom.is(type)) {
+        filtered.push(siteIndex);
+      }
+    }
+    return filtered;
   }
 
   getSubsetIndexes(subset: EWIndex[]): EWIndex[] {
-
-    if(!subset) {
+    if (!subset) {
       return [];
     }
-    
-    return subset.map((index) => {
-      if (this.window[index]) {
-        return index;
+
+    const indexes: EWIndex[] = [];
+    for (const index of subset) {
+      if (this.getSite(index)) {
+        indexes.push(index);
       }
-    });
+    }
+    return indexes;
   }
 
   exists(site:EWIndex):boolean {
@@ -326,8 +333,12 @@ export class EventWindow {
     if (!Array.isArray(siteSet)) {
       siteSet = [siteSet];
     }
-    if (this.howMany(siteSet, type) > 0) {
-      return true;
+
+    for (const index of siteSet) {
+      const site = this.getSite(index);
+      if (site && site.atom.is(type)) {
+        return true;
+      }
     }
 
     return false;
@@ -337,15 +348,26 @@ export class EventWindow {
     if (!Array.isArray(siteSet)) {
       siteSet = [siteSet];
     }
-    if (this.howMany(siteSet, type) === siteSet.length) {
-      return true;
+
+    for (const index of siteSet) {
+      const site = this.getSite(index);
+      if (!site || !site.atom.is(type)) {
+        return false;
+      }
     }
 
-    return false;
+    return true;
   }
 
   howMany(siteSet: EWIndex[], type: IElementType | string): number {
-    return this.filter(siteSet, type, false).length;
+    let count = 0;
+    for (const index of siteSet) {
+      const site = this.getSite(index);
+      if (site && site.atom.is(type)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   selfIs(type: string | string[] | IElementType | IElementType[]): boolean {
@@ -397,18 +419,18 @@ export class EventWindow {
     return false;
   }
 
-  mutate(targetIndex: EWIndex, atomCreator: Function, creatorParams: any[] = [{}, {}]): boolean {
+  mutate(targetIndex: EWIndex, atomCreator: Function, creatorParams?: any[]): boolean {
     const targetSite: Site = this.getSite(targetIndex);
 
     if (targetSite) {
-      targetSite.atom = atomCreator(...creatorParams);
+      targetSite.atom = creatorParams ? atomCreator(...creatorParams) : atomCreator();
       return true;
     }
 
     return false;
   }
 
-  mutateMany(siteSet: EWIndex[], atomCreator: Function, creatorParams: any[] = [{}, {}]) {
+  mutateMany(siteSet: EWIndex[], atomCreator: Function, creatorParams?: any[]) {
     siteSet.forEach((sn) => {
       this.mutate(sn, atomCreator, creatorParams);
     });

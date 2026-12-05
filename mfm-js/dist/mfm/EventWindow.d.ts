@@ -54,11 +54,12 @@ export declare class EventWindow {
     static XY_REFLECTION: EWIndex[];
     static SUBSETS: Map<string, EWIndex[]>;
     origin: Site;
-    window: Site[];
+    tile: Tile;
+    windowOffset: number;
     offsetOrigin: EWIndex;
+    get window(): Site[];
     constructor(_tile: Tile, _origin: ICoordinate);
     private makeWindow;
-    private offsetFromOrigin;
     getSite(index: EWIndex): Site;
     getSites(indexes: EWIndex[]): Site[];
     filter(subset: EWIndex[], type?: string | string[] | IElementType | IElementType[], oneRandom?: boolean): EWIndex[];

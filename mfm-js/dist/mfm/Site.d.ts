@@ -5,8 +5,10 @@ export declare class Site {
     location: TileCoordinate;
     id: string;
     atom: Element;
-    baseAtom: Element;
+    private _baseAtom;
     ew: EventWindow;
+    get baseAtom(): Element;
+    set baseAtom(atom: Element);
     constructor(_loc: TileCoordinate);
     create(): void;
     swapAtoms(targetSite: Site): boolean;

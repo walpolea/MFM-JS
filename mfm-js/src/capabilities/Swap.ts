@@ -14,12 +14,12 @@ export class Swap {
 
   static CREATE(direction: EWIndex[], type: string | IElementType = "EMPTY") {
     return (ew: EventWindow, chance: number = 1): boolean => {
-      if (EventWindow.oneIn(chance) && ew.any(direction, type)) {
-        const to: EWIndex = ew.filter(direction, type, true)?.[0];
-        return ew.swap(to);
+      if (!EventWindow.oneIn(chance)) {
+        return false;
       }
 
-      return false;
+      const to: EWIndex = ew.filter(direction, type, true)?.[0];
+      return to === undefined ? false : ew.swap(to);
     };
   }
 }

@@ -28,6 +28,7 @@ export declare abstract class Element implements IElement {
     TYPE: IElementType;
     state: any;
     classes: Set<string>;
+    private classesAreShared;
     constructor(_type: IElementType, initialState?: any);
     initializeState(state?: any): void;
     behave(ew: EventWindow): void;
@@ -35,6 +36,7 @@ export declare abstract class Element implements IElement {
     wr(key: string, value: any): any;
     classifyAs(c: string | IElementType): void;
     declassify(c: string | IElementType): void;
+    private unshareClasses;
     is(type: string | IElementType | string[] | IElementType[]): boolean;
     isCore(type: string | IElementType): boolean;
 }
