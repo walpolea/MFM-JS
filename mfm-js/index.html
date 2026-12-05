@@ -173,8 +173,7 @@
   </div>
   <script type="module">
     import { createApp } from 'petite-vue';
-    import { Tile, ElementRegistry, EventWindow } from "./src/main.ts";
-    import { PixiRenderer } from "./renderers/pixi/renderer.ts";
+    import { Tile, ElementRegistry, EventWindow, CanvasGridRenderer } from "./src/main.ts";
 
     let t;
 
@@ -202,6 +201,7 @@
       elements: Object.fromEntries(ElementRegistry.GROUPS.entries()),
       async mounted() {
         await this.init(256, 128);
+        this.RenderSpeed = this.renderSpeed;
         this.BrushSize = this.brushSize;
 
         this.setActiveElementByName("EMPTY");
@@ -211,7 +211,7 @@
       findElement(name) {
         return ElementRegistry.getType(name);
       },
-      processParams() {
+      async processParams() {
         let params = new URLSearchParams(document.location.search);
         const possibleKeys = ["size", "atoms", "speed", "selected"];
 
@@ -219,7 +219,7 @@
           const [w, h] = params.get('size').split(',').map(v => parseInt(v));
 
           if (w && h && w > 0 && h > 0 && w < 513 && h < 513) {
-            this.setGridSize(params.get('size'));
+            await this.setGridSize(params.get('size'));
           }
         }
 
@@ -291,7 +291,7 @@
       },
       async init(w, h) {
         t = new Tile(w, h);
-        const g = new PixiRenderer(t, 1800, 1800 * (t.height / t.width));
+        const g = new CanvasGridRenderer(t, 1800, 1800 * (t.height / t.width));
         await g.init();
 
         console.log( 'hey', g );
@@ -334,11 +334,11 @@
           this.grid.siteArray
         }
       },
-      setGridSize(v) {
+      async setGridSize(v) {
         v = v.split(',').map(px => parseInt(px));
 
-        this.grid.deconstruct();
-        this.init(v[0], v[1]);
+        await this.grid.deconstruct();
+        await this.init(v[0], v[1]);
         this.setActiveElement(this.activeEl, this.activeType);
         this.RenderSpeed = this.renderSpeed;
         this.BrushSize = this.brushSize;

@@ -1,8 +1,11 @@
-import { EventWindow, Site, Tile } from "mfm-js";
+import { EventWindow } from "../mfm/EventWindow";
+import { Site } from "../mfm/Site";
+import { Tile } from "../mfm/Tile";
+import type { GridRenderer } from "./GridRenderer";
 
 const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 
-export class CanvasGridRenderer {
+export class CanvasGridRenderer implements GridRenderer {
   rendererWidth: number;
   rendererHeight: number;
 
@@ -11,6 +14,7 @@ export class CanvasGridRenderer {
   tileHeight: number;
   totalSites: number;
   siteSize: number;
+  siteArray: Site[];
 
   renderSpeed: number = 1;
   fixedRenderSpeed: number = 1;
@@ -40,6 +44,7 @@ export class CanvasGridRenderer {
     this.tileHeight = this.tile.height;
     this.totalSites = this.tileWidth * this.tileHeight;
     this.siteSize = this.rendererWidth / this.tileWidth;
+    this.siteArray = t.sitesArray;
   }
 
   async init() {
