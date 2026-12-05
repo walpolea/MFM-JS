@@ -128,7 +128,7 @@
   });
 
   watch( rendererType, () => {
-    setGridSize(gridSize.value);
+    replaceRenderer();
   });
   
   onMounted( async () => {
@@ -136,9 +136,9 @@
     await init();
   });
 
-  async function init(w = 256, h = 128) {
+  async function init(w = 256, h = 128, existingTile = null) {
 
-    tile = new Tile(w, h);
+    tile = existingTile ?? new Tile(w, h);
     const Renderer = rendererType.value === 'canvas' ? CanvasGridRenderer : PixiRenderer;
     grid = new Renderer(tile, 3600, 3600 * (tile.height / tile.width));
     // mfms.value.style.setProperty('aspect-ratio', `${tile.width}/${tile.height}`);
@@ -169,6 +169,12 @@
     await grid.deconstruct();
     await init(v[0], v[1]);
     
+  }
+
+  async function replaceRenderer() {
+    const currentTile = tile;
+    await grid.deconstruct();
+    await init(currentTile.width, currentTile.height, currentTile);
   }
 
   function findElement(name) {
