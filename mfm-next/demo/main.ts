@@ -35,7 +35,9 @@ const configuredTileWidth = integerOption("tilew", configuredTileSize, 1, 1024);
 const configuredTileHeight = integerOption("tileh", configuredTileWidth, 1, 1024);
 const eventsPerSlice = Number(options.get("slice") ?? 512);
 const configuredTargetAer = parseTargetAer(options.get("aer"));
-const configuredZoom = numericOption("zoom", 2, 0.5, 8);
+const requestedZoom = options.get("zoom");
+const configuredAutoZoom = requestedZoom !== null && ["auto", "fit"].includes(requestedZoom.toLowerCase());
+const configuredZoom = configuredAutoZoom ? 2 : numericOption("zoom", 2, 0.5, 8);
 const requestedElementModuleUrl = options.get("elements");
 const studioMode = requestedElementModuleUrl === "studio";
 
@@ -112,6 +114,8 @@ const speedSlider = required(document.querySelector<HTMLInputElement>("#speed-sl
 const speedValueNode = required(document.querySelector<HTMLElement>("#speed-value"), "#speed-value");
 const zoomSlider = required(document.querySelector<HTMLInputElement>("#zoom-slider"), "#zoom-slider");
 const zoomValueNode = required(document.querySelector<HTMLElement>("#zoom-value"), "#zoom-value");
+const autoZoomCheckbox = required(document.querySelector<HTMLInputElement>("#auto-zoom-checkbox"), "#auto-zoom-checkbox");
+const layoutPresetSelect = required(document.querySelector<HTMLSelectElement>("#layout-preset-input"), "#layout-preset-input");
 const gridWidthInput = required(document.querySelector<HTMLInputElement>("#grid-width-input"), "#grid-width-input");
 const gridHeightInput = required(document.querySelector<HTMLInputElement>("#grid-height-input"), "#grid-height-input");
 const tileWidthInput = required(document.querySelector<HTMLInputElement>("#tile-width-input"), "#tile-width-input");
@@ -121,6 +125,15 @@ const tilesYInput = required(document.querySelector<HTMLInputElement>("#tiles-y-
 const workerCountInput = required(document.querySelector<HTMLInputElement>("#worker-count-input"), "#worker-count-input");
 const applyLayoutButton = required(document.querySelector<HTMLButtonElement>("#apply-layout"), "#apply-layout");
 const layoutSummaryNode = required(document.querySelector<HTMLElement>("#layout-summary"), "#layout-summary");
+const canvasWrap = required(document.querySelector<HTMLElement>(".canvas-wrap"), ".canvas-wrap");
+const mainContainer = required(document.querySelector<HTMLElement>("main"), "main");
+
+function syncCanvasBreakout(): void {
+  canvasWrap.style.width = `${document.documentElement.clientWidth}px`;
+  canvasWrap.style.marginLeft = `${-mainContainer.getBoundingClientRect().left}px`;
+}
+
+syncCanvasBreakout();
 
 canvas.width = width;
 canvas.height = height;
@@ -526,12 +539,92 @@ function applyZoom(persist: boolean = true): void {
   canvas.style.width = `${width * zoom}px`;
   canvas.style.height = "auto";
   zoomValueNode.textContent = `${zoom}× (${zoom} CSS px/site)`;
-  if (persist) replaceQueryParameter("zoom", zoom === 2 ? null : String(zoom));
+  if (persist) {
+    replaceQueryParameter("zoom", autoZoomCheckbox.checked ? "auto" : zoom === 2 ? null : String(zoom));
+  }
 }
 
+function bestFitZoom(): number {
+  const horizontalBorderAllowance = 2;
+  const availableWidth = Math.max(1, canvasWrap.clientWidth - horizontalBorderAllowance);
+  const stepped = Math.floor((availableWidth / width) * 4 + 1e-9) / 4;
+  return Math.min(8, Math.max(0.5, stepped));
+}
+
+function applyAutoZoom(persist: boolean = true): void {
+  zoomSlider.value = String(bestFitZoom());
+  applyZoom(persist);
+}
+
+function handleViewportResize(): void {
+  syncCanvasBreakout();
+  if (autoZoomCheckbox.checked) applyAutoZoom(false);
+}
+
+autoZoomCheckbox.checked = configuredAutoZoom;
 zoomSlider.value = String(configuredZoom);
-applyZoom(false);
-zoomSlider.addEventListener("input", () => applyZoom());
+if (configuredAutoZoom) applyAutoZoom(false);
+else applyZoom(false);
+
+zoomSlider.addEventListener("input", () => {
+  autoZoomCheckbox.checked = false;
+  applyZoom();
+});
+autoZoomCheckbox.addEventListener("change", () => {
+  if (autoZoomCheckbox.checked) applyAutoZoom();
+  else applyZoom();
+});
+
+window.addEventListener("resize", handleViewportResize);
+const viewportResizeObserver = "ResizeObserver" in window ? new ResizeObserver(handleViewportResize) : null;
+viewportResizeObserver?.observe(document.documentElement);
+
+interface LayoutPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly gridWidth: number;
+  readonly gridHeight: number;
+  readonly tileWidth: number;
+  readonly tileHeight: number;
+}
+
+const layoutPresets: readonly LayoutPreset[] = [
+  { id: "balanced", name: "Default balanced", gridWidth: 512, gridHeight: 256, tileWidth: 128, tileHeight: 128 },
+  { id: "small-test", name: "Small test", gridWidth: 256, gridHeight: 128, tileWidth: 128, tileHeight: 128 },
+  { id: "single-tile", name: "Single tile", gridWidth: 256, gridHeight: 256, tileWidth: 256, tileHeight: 256 },
+  { id: "square", name: "Square", gridWidth: 512, gridHeight: 512, tileWidth: 128, tileHeight: 128 },
+  { id: "wide", name: "Wide", gridWidth: 768, gridHeight: 256, tileWidth: 128, tileHeight: 128 },
+  { id: "fine-grained", name: "Fine-grained tiles", gridWidth: 512, gridHeight: 256, tileWidth: 64, tileHeight: 64 },
+  { id: "rectangular", name: "Rectangular tiles", gridWidth: 512, gridHeight: 256, tileWidth: 64, tileHeight: 128 },
+  { id: "large-stress", name: "Large stress", gridWidth: 1024, gridHeight: 512, tileWidth: 128, tileHeight: 128 },
+];
+
+function presetTileCounts(preset: LayoutPreset): { tilesX: number; tilesY: number } {
+  return {
+    tilesX: Math.ceil(preset.gridWidth / preset.tileWidth),
+    tilesY: Math.ceil(preset.gridHeight / preset.tileHeight),
+  };
+}
+
+for (const preset of layoutPresets) {
+  const counts = presetTileCounts(preset);
+  const option = document.createElement("option");
+  option.value = preset.id;
+  option.textContent = `${preset.name} — ${preset.gridWidth}×${preset.gridHeight} grid, ${preset.tileWidth}×${preset.tileHeight} tiles (${counts.tilesX}×${counts.tilesY})`;
+  layoutPresetSelect.append(option);
+}
+
+layoutPresetSelect.addEventListener("change", () => {
+  const preset = layoutPresets.find((candidate) => candidate.id === layoutPresetSelect.value);
+  if (!preset) return;
+  gridWidthInput.value = String(preset.gridWidth);
+  gridHeightInput.value = String(preset.gridHeight);
+  tileWidthInput.value = String(preset.tileWidth);
+  tileHeightInput.value = String(preset.tileHeight);
+  const counts = presetTileCounts(preset);
+  workerCountInput.value = String(Math.min(integerInputValue(workerCountInput, parallel.workerCount, 1, 32), counts.tilesX * counts.tilesY));
+  synchronizeTileCountInputs();
+});
 
 function integerInputValue(input: HTMLInputElement, fallback: number, minimum: number, maximum: number): number {
   const parsed = Number(input.value);
@@ -557,8 +650,18 @@ function updateLayoutSummary(): void {
   const workers = integerInputValue(workerCountInput, parallel.workerCount, 1, 32);
   const tileCount = counts.tilesX * counts.tilesY;
   const effectiveWorkers = Math.min(workers, tileCount);
-  const workerText = effectiveWorkers === workers ? `${workers} workers` : `${workers} requested, ${effectiveWorkers} active`;
+  const workerText = effectiveWorkers === workers ? `${workers} ${workers === 1 ? "worker" : "workers"}` : `${workers} requested, ${effectiveWorkers} active`;
   layoutSummaryNode.textContent = `${counts.tilesX} × ${counts.tilesY} = ${tileCount} tiles at ${counts.tileWidth}×${counts.tileHeight} sites, ${workerText}`;
+
+  const gridWidth = integerInputValue(gridWidthInput, width, 16, 1024);
+  const gridHeight = integerInputValue(gridHeightInput, height, 16, 1024);
+  const matchingPreset = layoutPresets.find((preset) =>
+    preset.gridWidth === gridWidth &&
+    preset.gridHeight === gridHeight &&
+    preset.tileWidth === counts.tileWidth &&
+    preset.tileHeight === counts.tileHeight
+  );
+  layoutPresetSelect.value = matchingPreset?.id ?? "";
 }
 
 function synchronizeTileCountInputs(): void {

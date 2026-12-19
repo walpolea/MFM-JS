@@ -11,6 +11,9 @@
         background: #101114;
         color: #ececf1;
       }
+      html {
+        overflow-y: scroll;
+      }
       body {
         margin: 0;
         padding: 24px;
@@ -85,14 +88,16 @@
         gap: 10px;
         grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
       }
-      .sim-controls label {
+      .sim-controls label,
+      .sim-controls .control-block {
         color: #aeb7c8;
         display: flex;
         flex-direction: column;
         font-size: 12px;
         gap: 5px;
       }
-      .sim-controls input {
+      .sim-controls input,
+      .sim-controls select {
         background: #101216;
         border: 1px solid #3d4355;
         border-radius: 6px;
@@ -101,11 +106,26 @@
         font-size: 12px;
         padding: 6px 8px;
       }
-      .sim-controls input[type="range"] {
+      .sim-controls input[type="range"],
+      .sim-controls input[type="checkbox"] {
         padding: 0;
+      }
+      .sim-controls input[type="checkbox"] {
+        accent-color: #6876ad;
+        width: auto;
+      }
+      .sim-controls label.inline-check {
+        align-items: center;
+        flex-direction: row;
+        width: max-content;
       }
       .speed-control {
         grid-column: 1 / -1;
+      }
+      @media (min-width: 700px) {
+        .preset-control {
+          grid-column: span 2;
+        }
       }
       .slider-row {
         align-items: center;
@@ -123,9 +143,12 @@
         margin-bottom: 0;
       }
       .canvas-wrap {
-        max-width: 100%;
+        max-width: none;
         overflow: auto;
         padding-bottom: 4px;
+      }
+      #view {
+        margin: 0 auto;
       }
       .studio {
         background: #17191f;
@@ -313,11 +336,21 @@
               <span class="control-value" id="speed-value">best effort</span>
             </div>
           </label>
-          <label class="speed-control">Site zoom
+          <div class="speed-control control-block">
+            <span>Site zoom</span>
             <div class="slider-row">
-              <input id="zoom-slider" type="range" min="0.5" max="8" step="0.25" />
+              <input id="zoom-slider" type="range" min="0.5" max="8" step="0.25" aria-label="Site zoom" />
               <span class="control-value" id="zoom-value">2×</span>
             </div>
+            <label class="inline-check">
+              <input id="auto-zoom-checkbox" type="checkbox" />
+              Auto-fit viewport width
+            </label>
+          </div>
+          <label class="preset-control">Layout preset
+            <select id="layout-preset-input">
+              <option value="">Custom layout</option>
+            </select>
           </label>
           <label>Grid width (sites)
             <input id="grid-width-input" type="number" min="16" max="1024" step="1" />
@@ -345,7 +378,7 @@
           <button id="apply-layout">Apply layout &amp; restart</button>
           <span class="subtle" id="layout-summary"></span>
         </div>
-        <p class="subtle">Grid dimensions are the canvas backing resolution in simulation sites; zoom controls how many CSS pixels each site occupies. The tile-count fields are conveniences that rewrite tile width/height for the current grid. The zero end of the speed slider stops event scheduling; the right end is unbounded best-effort execution.</p>
+        <p class="subtle">Grid dimensions are the canvas backing resolution in simulation sites; zoom controls how many CSS pixels each site occupies. Choosing a preset fills the layout controls; use Apply layout & restart to adopt it. The tile-count fields are conveniences that rewrite tile width/height for the current grid. The zero end of the speed slider stops event scheduling; the right end is unbounded best-effort execution.</p>
       </section>
       <section class="studio" id="studio" hidden>
         <div class="studio-header">

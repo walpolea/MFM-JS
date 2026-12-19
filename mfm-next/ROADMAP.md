@@ -16,6 +16,7 @@ Already implemented:
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
 - a browser custom-element module path: `?elements=/demo/custom-elements.ts`, with automatic palette registration and optional module-controlled scene setup
 - live-adjustable fixed-AER pacing in the browser continuous-tile scheduler: zero pauses scheduling, positive rates pace execution, and the unbounded mode is best effort; the validation harness uses `MFM_PACING_AER`
+- browser renderer controls for manual or viewport-auto-fit site zoom, full-viewport canvas breakout, grid dimensions, rectangular tiles, layout presets, and worker count
 - a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, state comparisons, neighbor counting, and explicit sequencing
 - explicit query semantics: strings match classifications, while element definitions and numeric ids match exact types
 - a first fluent target-rule combinator layer: `targetAny(EW.S).is("EMPTY").chance(2).swap()`
