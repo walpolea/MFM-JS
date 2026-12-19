@@ -55,7 +55,7 @@ export class AtomHandle {
   }
 
   is(query: TypeQuery): boolean {
-    return this.runtime.registry.matches(this.runtime.grid.arrays.classBits[this.cell], query);
+    return this.runtime.registry.matches(this.runtime.grid.arrays.types[this.cell], this.runtime.grid.arrays.classBits[this.cell], query);
   }
 
   classifyAs(classification: string): void {
@@ -104,7 +104,7 @@ export class EventWindowView {
   is(index: number, query: TypeQuery): boolean {
     const cell = this.cell(index);
     if (!this.runtime.grid.isValidCell(cell)) return false;
-    return this.runtime.registry.matches(this.runtime.grid.arrays.classBits[cell], query);
+    return this.runtime.registry.matches(this.runtime.grid.arrays.types[cell], this.runtime.grid.arrays.classBits[cell], query);
   }
 
   selfIs(query: TypeQuery): boolean {
@@ -126,13 +126,14 @@ export class EventWindowView {
     const arrays = grid.arrays;
     const valid = arrays.valid;
     const classBits = arrays.classBits;
+    const types = arrays.types;
     const offsets = grid.windowCellOffsets;
     const registry = this.runtime.registry;
     let total = 0;
     for (let i = 0; i < indexes.length; i++) {
       const cell = this.center + offsets[indexes[i]];
       if (valid[cell] !== 1) continue;
-      if (query === undefined || registry.matches(classBits[cell], query)) total++;
+      if (query === undefined || registry.matches(types[cell], classBits[cell], query)) total++;
     }
     return total;
   }
@@ -142,6 +143,7 @@ export class EventWindowView {
     const arrays = grid.arrays;
     const valid = arrays.valid;
     const classBits = arrays.classBits;
+    const types = arrays.types;
     const offsets = grid.windowCellOffsets;
     const registry = this.runtime.registry;
     const center = this.center;
@@ -150,7 +152,7 @@ export class EventWindowView {
       const only = indexes[0];
       const onlyCell = center + offsets[only];
       if (valid[onlyCell] !== 1) return -1;
-      if (query !== undefined && !registry.matches(classBits[onlyCell], query)) return -1;
+      if (query !== undefined && !registry.matches(types[onlyCell], classBits[onlyCell], query)) return -1;
       return only;
     }
 
@@ -159,7 +161,7 @@ export class EventWindowView {
       for (let i = 0; i < indexes.length; i++) {
         const cell = center + offsets[indexes[i]];
         if (valid[cell] !== 1) continue;
-        if (query !== undefined && !registry.matches(classBits[cell], query)) continue;
+        if (query !== undefined && !registry.matches(types[cell], classBits[cell], query)) continue;
         candidateCount++;
       }
       if (candidateCount === 0) return -1;
@@ -169,7 +171,7 @@ export class EventWindowView {
         const index = indexes[i];
         const cell = center + offsets[index];
         if (valid[cell] !== 1) continue;
-        if (query !== undefined && !registry.matches(classBits[cell], query)) continue;
+        if (query !== undefined && !registry.matches(types[cell], classBits[cell], query)) continue;
         if (wanted-- === 0) return index;
       }
       return -1;
@@ -182,7 +184,7 @@ export class EventWindowView {
       const index = indexes[i];
       const cell = center + offsets[index];
       if (valid[cell] !== 1) continue;
-      if (query !== undefined && !registry.matches(classBits[cell], query)) continue;
+      if (query !== undefined && !registry.matches(types[cell], classBits[cell], query)) continue;
 
       candidateCount++;
       if (this.runtime.random.nextFloat() < 1 / candidateCount) chosen = index;
@@ -202,7 +204,7 @@ export class EventWindowView {
       const index = indexes[i];
       const cell = this.cell(index);
       if (!this.runtime.grid.isValidCell(cell)) continue;
-      if (query === undefined || this.runtime.registry.matches(this.runtime.grid.arrays.classBits[cell], query)) result.push(index);
+      if (query === undefined || this.runtime.registry.matches(this.runtime.grid.arrays.types[cell], this.runtime.grid.arrays.classBits[cell], query)) result.push(index);
     }
     return result;
   }

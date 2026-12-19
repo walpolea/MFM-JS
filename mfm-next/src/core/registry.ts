@@ -135,7 +135,7 @@ export class ElementRegistry {
     return this.elements[id]?.name ?? "UNKNOWN";
   }
 
-  matches(bits: number, query: TypeQuery | undefined): boolean {
+  matches(type: number, bits: number, query: TypeQuery | undefined): boolean {
     if (query === undefined) return true;
 
     if (typeof query === "string") {
@@ -143,20 +143,15 @@ export class ElementRegistry {
       return bit !== undefined && (bits & bit) !== 0;
     }
 
-    if (typeof query === "number") {
-      const element = this.elements[query];
-      return element !== undefined && (bits & element.initialClassBits) !== 0;
-    }
+    if (typeof query === "number") return type === query;
 
     if (Array.isArray(query)) {
       for (let i = 0; i < query.length; i++) {
-        if (this.matches(bits, query[i])) return true;
+        if (this.matches(type, bits, query[i])) return true;
       }
       return false;
     }
 
-    const name = (query as ElementDefinition).name;
-    const bit = this.classBitLookup[name] ?? this.classBitLookup[name.toUpperCase()];
-    return bit !== undefined && (bits & bit) !== 0;
+    return type === this.resolveType(query as ElementDefinition);
   }
 }

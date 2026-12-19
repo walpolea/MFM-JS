@@ -20,10 +20,12 @@ import {
   horizontalEdgeLockId,
   ifSelfState,
   mutateTarget,
+  neighborCount,
   Res,
   Sand,
   SandProgram,
   selectRandom,
+  sequence,
   targetAny,
   validateDisjointBlockPlan,
   verticalEdgeLockId,
@@ -328,6 +330,64 @@ test("fluent target rules support queries and state-driven chances", () => {
   engine.runEventAt(2, 1);
   assert.equal(engine.typeAt(2, 1), 0);
   assert.equal(engine.typeAt(2, 2), 1);
+});
+
+test("program sequences execute independent actions without fallthrough", () => {
+  const Reactor = defineElement({
+    name: "REACTOR",
+    state: { fired: 0 },
+    program: [sequence([targetAny(EW.S).is(Res).destroy(), writeSelf("fired", 1)])],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, Reactor, Res], seed: 1 });
+  engine.paint(2, 1, Reactor);
+  engine.paint(2, 2, Res);
+  engine.runEventAt(2, 1);
+
+  assert.equal(engine.typeAt(2, 2), 0);
+  assert.equal(engine.readStateAt(2, 1, "fired"), 1);
+});
+
+test("definition queries match exact types while strings match classifications", () => {
+  const BaseType = defineElement({ name: "BASE_TYPE" });
+  const Impostor = defineElement({ name: "IMPOSTOR", classes: ["BASE_TYPE"] });
+  const Seeker = defineElement({
+    name: "SEEKER",
+    program: [targetAny(EW.S).is(BaseType).swap()],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, Seeker, BaseType, Impostor], seed: 1 });
+  engine.paint(2, 1, Seeker);
+  engine.paint(2, 2, Impostor);
+
+  const center = engine.grid.coordinateToIndex(2, 1);
+  engine.runtime.reset(center);
+  assert.equal(engine.runtime.ew.is(3, "BASE_TYPE"), true);
+  assert.equal(engine.runtime.ew.is(3, BaseType), false);
+
+  engine.runEventAt(2, 1);
+  assert.equal(engine.typeAt(2, 1), 1);
+  assert.equal(engine.typeAt(2, 2), 3);
+
+  engine.paint(2, 2, BaseType);
+  engine.runEventAt(2, 1);
+  assert.equal(engine.typeAt(2, 1), 2);
+  assert.equal(engine.typeAt(2, 2), 1);
+});
+
+test("compiled neighbor counts gate declarative reactions", () => {
+  const Counter = defineElement({
+    name: "COUNTER",
+    state: { ignited: 0 },
+    program: [neighborCount(EW.ADJACENT4WAY, Res).gte(2, [writeSelf("ignited", 1)])],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, Counter, Res], seed: 1 });
+  engine.paint(2, 2, Counter);
+  engine.paint(2, 1, Res);
+  engine.runEventAt(2, 2);
+  assert.equal(engine.readStateAt(2, 2, "ignited"), 0);
+
+  engine.paint(1, 2, Res);
+  engine.runEventAt(2, 2);
+  assert.equal(engine.readStateAt(2, 2, "ignited"), 1);
 });
 
 test("compiled DReg replication binds the selected target and preserves movement semantics", () => {

@@ -96,6 +96,21 @@ export interface IfSelfStateNode {
   readonly else?: readonly ProgramNode[];
 }
 
+export interface IfNeighborCountNode {
+  readonly op: "if-neighbor-count";
+  readonly indexes: readonly number[];
+  readonly query?: TypeQuery;
+  readonly comparison: StateComparison;
+  readonly value: number;
+  readonly then: readonly ProgramNode[];
+  readonly else?: readonly ProgramNode[];
+}
+
+export interface SequenceNode {
+  readonly op: "sequence";
+  readonly steps: readonly ProgramNode[];
+}
+
 export type ProgramNode =
   | SwapAnyNode
   | MoveAnyNode
@@ -110,7 +125,9 @@ export type ProgramNode =
   | DestroyTargetNode
   | WriteSelfStateNode
   | WriteTargetStateNode
-  | IfSelfStateNode;
+  | IfSelfStateNode
+  | IfNeighborCountNode
+  | SequenceNode;
 export type ElementProgram = readonly ProgramNode[];
 
 export const swapAny = (indexes: readonly number[], query?: TypeQuery, chance: number = 1): SwapAnyNode => ({
@@ -192,6 +209,42 @@ export const ifSelfState = (
   else: otherwise,
 });
 
+export const sequence = (steps: readonly ProgramNode[]): SequenceNode => ({ op: "sequence", steps });
+
+export interface NeighborCountRuleBuilder {
+  eq(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+  ne(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+  lt(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+  lte(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+  gt(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+  gte(value: number, then: readonly ProgramNode[], otherwise?: readonly ProgramNode[]): ProgramNode;
+}
+
+export const neighborCount = (indexes: readonly number[], query?: TypeQuery): NeighborCountRuleBuilder => {
+  const node = (
+    comparison: StateComparison,
+    value: number,
+    then: readonly ProgramNode[],
+    otherwise: readonly ProgramNode[] = []
+  ): IfNeighborCountNode => ({
+    op: "if-neighbor-count",
+    indexes,
+    query,
+    comparison,
+    value,
+    then,
+    else: otherwise,
+  });
+
+  return {
+    eq: (value, then, otherwise) => node("eq", value, then, otherwise),
+    ne: (value, then, otherwise) => node("ne", value, then, otherwise),
+    lt: (value, then, otherwise) => node("lt", value, then, otherwise),
+    lte: (value, then, otherwise) => node("lte", value, then, otherwise),
+    gt: (value, then, otherwise) => node("gt", value, then, otherwise),
+    gte: (value, then, otherwise) => node("gte", value, then, otherwise),
+  };
+};
 
 export interface TargetRuleBuilder {
   is(query: TypeQuery): TargetRuleBuilder;
@@ -238,7 +291,7 @@ export const targetAny = (indexes: readonly number[]): TargetRuleBuilder => crea
 export const target = (index: number): TargetRuleBuilder => createTargetRuleBuilder([index]);
 
 type CompiledNode = (runtime: RuntimeContext, cell: number, target: number) => boolean;
-type CompiledMatcher = (bits: number) => boolean;
+type CompiledMatcher = (type: number, bits: number) => boolean;
 type CompiledChance = (runtime: RuntimeContext, cell: number) => number;
 
 function compileMatcher(registry: ElementRegistry, query: TypeQuery | undefined): CompiledMatcher {
@@ -246,26 +299,23 @@ function compileMatcher(registry: ElementRegistry, query: TypeQuery | undefined)
 
   if (typeof query === "string") {
     const bit = registry.bitForClassification(query);
-    return (bits) => (bits & bit) !== 0;
+    return (_type, bits) => (bits & bit) !== 0;
   }
 
   if (typeof query === "number") {
-    return (bits) => {
-      const element = registry.elements[query];
-      return element !== undefined && (bits & element.initialClassBits) !== 0;
-    };
+    return (type) => type === query;
   }
 
   if (Array.isArray(query)) {
     const matchers = query.map((item) => compileMatcher(registry, item));
-    return (bits) => {
-      for (let i = 0; i < matchers.length; i++) if (matchers[i](bits)) return true;
+    return (type, bits) => {
+      for (let i = 0; i < matchers.length; i++) if (matchers[i](type, bits)) return true;
       return false;
     };
   }
 
-  const bit = registry.bitForClassification((query as ElementDefinition).name);
-  return (bits) => (bits & bit) !== 0;
+  const exactType = registry.resolveType(query as ElementDefinition);
+  return (type) => type === exactType;
 }
 
 function chooseTarget(runtime: RuntimeContext, center: number, indexes: readonly number[] | Int32Array, matcher: CompiledMatcher): number {
@@ -273,18 +323,19 @@ function chooseTarget(runtime: RuntimeContext, center: number, indexes: readonly
   const arrays = grid.arrays;
   const valid = arrays.valid;
   const classBits = arrays.classBits;
+  const types = arrays.types;
   const offsets = grid.windowCellOffsets;
 
   if (indexes.length === 1) {
     const only = center + offsets[indexes[0]];
-    return valid[only] === 1 && matcher(classBits[only]) ? indexes[0] : -1;
+    return valid[only] === 1 && matcher(types[only], classBits[only]) ? indexes[0] : -1;
   }
 
   if (indexes.length <= 4) {
     let candidateCount = 0;
     for (let i = 0; i < indexes.length; i++) {
       const cell = center + offsets[indexes[i]];
-      if (valid[cell] === 1 && matcher(classBits[cell])) candidateCount++;
+      if (valid[cell] === 1 && matcher(types[cell], classBits[cell])) candidateCount++;
     }
     if (candidateCount === 0) return -1;
 
@@ -292,7 +343,7 @@ function chooseTarget(runtime: RuntimeContext, center: number, indexes: readonly
     for (let i = 0; i < indexes.length; i++) {
       const index = indexes[i];
       const cell = center + offsets[index];
-      if (valid[cell] !== 1 || !matcher(classBits[cell])) continue;
+      if (valid[cell] !== 1 || !matcher(types[cell], classBits[cell])) continue;
       if (wanted-- === 0) return index;
     }
     return -1;
@@ -303,7 +354,7 @@ function chooseTarget(runtime: RuntimeContext, center: number, indexes: readonly
   for (let i = 0; i < indexes.length; i++) {
     const index = indexes[i];
     const cell = center + offsets[index];
-    if (valid[cell] !== 1 || !matcher(classBits[cell])) continue;
+    if (valid[cell] !== 1 || !matcher(types[cell], classBits[cell])) continue;
     candidateCount++;
     if (runtime.random.nextFloat() < 1 / candidateCount) chosen = index;
   }
@@ -397,7 +448,7 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
         const thenNodes = compileProgramNodes(registry, node.then, owner);
         const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
         return (runtime, cell, target) => {
-          const branch = matcher(runtime.grid.arrays.classBits[cell]) ? thenNodes : elseNodes;
+          const branch = matcher(runtime.grid.arrays.types[cell], runtime.grid.arrays.classBits[cell]) ? thenNodes : elseNodes;
           return runCompiledNodes(branch, runtime, cell, target);
         };
       }
@@ -427,7 +478,7 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
         const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
         return (runtime, cell, target) => {
           if (target < 0) return runCompiledNodes(elseNodes, runtime, cell, target);
-          const branch = matcher(runtime.grid.arrays.classBits[target]) ? thenNodes : elseNodes;
+          const branch = matcher(runtime.grid.arrays.types[target], runtime.grid.arrays.classBits[target]) ? thenNodes : elseNodes;
           return runCompiledNodes(branch, runtime, cell, target);
         };
       }
@@ -492,6 +543,35 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
           if (slot === undefined) return false;
           writeStateValue(runtime, target, slot, node.value, node.mode);
           return true;
+        };
+      }
+
+      case "sequence": {
+        const steps = compileProgramNodes(registry, node.steps, owner);
+        return (runtime, cell, target) => {
+          let changed = false;
+          for (let index = 0; index < steps.length; index++) {
+            changed = steps[index](runtime, cell, target) || changed;
+          }
+          return changed;
+        };
+      }
+
+      case "if-neighbor-count": {
+        const matcher = compileMatcher(registry, node.query);
+        const indexes = Int32Array.from(node.indexes);
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
+        return (runtime, cell, target) => {
+          const arrays = runtime.grid.arrays;
+          let count = 0;
+          for (let index = 0; index < indexes.length; index++) {
+            const neighbor = cell + runtime.grid.windowCellOffsets[indexes[index]];
+            if (arrays.valid[neighbor] !== 1) continue;
+            if (matcher(arrays.types[neighbor], arrays.classBits[neighbor])) count++;
+          }
+          const branch = compareState(count, node.comparison, node.value) ? thenNodes : elseNodes;
+          return runCompiledNodes(branch, runtime, cell, target);
         };
       }
 

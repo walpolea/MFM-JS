@@ -11,6 +11,8 @@ const configuredScheduler = options.get("scheduler") ?? "tile";
 const configuredTileSize = Number(options.get("tile") ?? 128);
 const eventsPerSlice = Number(options.get("slice") ?? 512);
 const targetAer = Number(options.get("aer") ?? 0);
+const requestedElementModuleUrl = options.get("elements");
+const configuredElementModuleUrl = requestedElementModuleUrl ? new URL(requestedElementModuleUrl, window.location.origin).href : null;
 
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Demo document is missing ${name}`);
@@ -32,27 +34,70 @@ const errorNode = required(document.querySelector<HTMLElement>("#error"), "#erro
 
 const context = required(canvas.getContext("2d", { alpha: false }), "2D canvas context");
 
+type PaintRect = (element: ElementDefinition, x0: number, y0: number, x1: number, y1: number, density?: number) => void;
+type ElementModuleSetup = (engine: Engine, context: { width: number; height: number; paintRect: PaintRect }) => void;
+
+interface LoadedElementModule {
+  readonly elements: readonly ElementDefinition[];
+  readonly setup?: ElementModuleSetup;
+  readonly custom: boolean;
+}
+
+async function loadElementModule(url: string | null): Promise<LoadedElementModule> {
+  if (!url) return { elements: DEFAULT_PARALLEL_ELEMENTS, custom: false };
+  const module = await import(/* @vite-ignore */ url);
+  if (!Array.isArray(module.elements)) throw new Error(`Element module ${url} must export an elements array`);
+  if (module.elements.length === 0 || module.elements[0]?.name?.toUpperCase() !== "EMPTY") {
+    throw new Error(`Element module ${url} must register EMPTY as elements[0]`);
+  }
+  return { elements: module.elements, setup: module.setup, custom: true };
+}
+
+let loadedElements: LoadedElementModule;
+try {
+  loadedElements = await loadElementModule(configuredElementModuleUrl);
+} catch (error) {
+  errorNode.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
+  loadedElements = { elements: DEFAULT_PARALLEL_ELEMENTS, custom: false };
+}
+
+const elementDefinitions = loadedElements.elements;
+const emptyElement = elementDefinitions[0];
+const activeElementModuleUrl = loadedElements.custom ? configuredElementModuleUrl ?? undefined : undefined;
+
 const engine = new Engine({
   width,
   height,
-  elements: DEFAULT_PARALLEL_ELEMENTS,
+  elements: elementDefinitions,
   seed: 1234,
   shared: true,
   activeOnly: false,
   skipDormant: true,
 });
 
-function paintRect(element: ElementDefinition, x0: number, y0: number, x1: number, y1: number, density = 1): void {
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
+const paintRect: PaintRect = (element, x0, y0, x1, y1, density = 1) => {
+  for (let y = Math.floor(y0); y < Math.floor(y1); y++) {
+    for (let x = Math.floor(x0); x < Math.floor(x1); x++) {
       if (Math.random() <= density) engine.paint(x, y, element);
     }
   }
-}
+};
 
 function resetScene(): void {
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) engine.paint(x, y, Empty);
+    for (let x = 0; x < width; x++) engine.paint(x, y, emptyElement);
+  }
+
+  if (loadedElements.custom) {
+    try {
+      loadedElements.setup?.(engine, { width, height, paintRect });
+      if (!loadedElements.setup && elementDefinitions.length > 1) {
+        paintRect(elementDefinitions[1], width * 0.25, height * 0.2, width * 0.75, height * 0.8, 0.25);
+      }
+    } catch (error) {
+      errorNode.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
+    }
+    return;
   }
 
   paintRect(SandProgram, 170, 10, 340, 78, 0.72);
@@ -72,6 +117,7 @@ const parallel =
         blockSize: configuredBlockSize,
         eventsPerBlock,
         centerSelection: "active-dynamic",
+        elementModuleUrl: activeElementModuleUrl,
       })
     : new BrowserTileParallelEngine({
         engine,
@@ -79,6 +125,7 @@ const parallel =
         tileSize: configuredTileSize,
         eventsPerSlice,
         targetAer,
+        elementModuleUrl: activeElementModuleUrl,
       });
 
 let running = true;
@@ -96,14 +143,19 @@ isolationNode.textContent = crossOriginIsolated
   ? "cross-origin isolated: SharedArrayBuffer enabled"
   : "not cross-origin isolated: SharedArrayBuffer may be unavailable";
 
-let selected: ElementDefinition = SandProgram;
-const paletteEntries = [
-  ["sand", SandProgram],
-  ["water", WaterProgram],
-  ["dreg", DRegProgram],
-  ["res", Res],
-  ["empty", Empty],
-] as const;
+let selected: ElementDefinition = loadedElements.custom ? elementDefinitions[1] ?? emptyElement : SandProgram;
+const paletteEntries: Array<readonly [string, ElementDefinition]> = loadedElements.custom
+  ? [
+      ...elementDefinitions.slice(1).map((element) => [element.name.toLowerCase(), element] as const),
+      ["empty", emptyElement] as const,
+    ]
+  : [
+      ["sand", SandProgram],
+      ["water", WaterProgram],
+      ["dreg", DRegProgram],
+      ["res", Res],
+      ["empty", Empty],
+    ];
 
 for (const [label, element] of paletteEntries) {
   const button = document.createElement("button");
@@ -156,7 +208,7 @@ resetButton.addEventListener("click", () => parallel.queueMutation(() => resetSc
 clearButton.addEventListener("click", () =>
   parallel.queueMutation(() => {
     for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) engine.paint(x, y, Empty);
+      for (let x = 0; x < width; x++) engine.paint(x, y, emptyElement);
     }
   })
 );

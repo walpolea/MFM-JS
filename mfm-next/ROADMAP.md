@@ -14,8 +14,10 @@ Already implemented:
 - global and per-tile AER measurement in the browser demo
 - sequential, disjoint-block, batch-tile, and continuous-tile benchmark entry points
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
+- a browser custom-element module path: `?elements=/demo/custom-elements.ts`, with automatic palette registration and optional module-controlled scene setup
 - optional fixed-AER pacing for continuous tiles, enabled in the browser with `?aer=<events/site/second>` and in the validation harness with `MFM_PACING_AER`
-- a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, and state comparisons
+- a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, state comparisons, neighbor counting, and explicit sequencing
+- explicit query semantics: strings match classifications, while element definitions and numeric ids match exact types
 - a first fluent target-rule combinator layer: `targetAny(EW.S).is("EMPTY").chance(2).swap()`
 - named direction composites such as `EW.S_DIAGONALS`, `EW.N_TRIAD`, and `EW.S_TRIAD`
 - compiled declarative Water and DReg implementations used by the browser demo
@@ -113,14 +115,15 @@ actions     swap, move, mutate, write, and destroy
 Required capabilities include:
 
 - named direction sets rather than raw numeric indexes — first composites implemented
-- exact-element and classification queries — still needs explicit semantics
+- exact-element and classification queries — implemented: strings are classification queries; definitions/ids are exact-type queries
 - random target selection with target binding — implemented
 - conditional target/self rules — implemented
 - static and state-driven probabilities — implemented
-- neighbor counting — not yet implemented
+- neighbor counting — implemented
 - state reads, writes, increments, and comparisons — implemented
 - move/swap/mutate/destroy operations — implemented
 - ordered rule chains with fallthrough semantics — implemented
+- explicit all-step sequencing for independent actions — implemented as `sequence(...)`
 - ergonomic multi-branch target interactions — not yet implemented
 
 ### Reference ports
