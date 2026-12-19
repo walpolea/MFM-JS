@@ -80,19 +80,49 @@
         margin: 12px 0;
         padding: 12px;
       }
-      .studio textarea {
-        box-sizing: border-box;
-        width: 100%;
-        min-height: 300px;
-        resize: vertical;
+      .studio textarea,
+      .studio input,
+      .studio select {
         background: #101216;
         color: #dfe6f3;
         border: 1px solid #3d4355;
         border-radius: 6px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 12px;
+      }
+      .studio textarea {
+        box-sizing: border-box;
+        width: 100%;
+        resize: vertical;
         line-height: 1.45;
         padding: 10px;
+      }
+      .studio input,
+      .studio select {
+        padding: 6px 8px;
+      }
+      .studio input[type="color"] {
+        height: 32px;
+        padding: 2px;
+      }
+      .studio label {
+        color: #aeb7c8;
+        display: flex;
+        flex-direction: column;
+        font-size: 12px;
+        gap: 4px;
+      }
+      #studio-source {
+        min-height: 260px;
+      }
+      #studio-element-code {
+        min-height: 150px;
+      }
+      #studio-setup-code {
+        min-height: 72px;
+      }
+      #studio-element-state {
+        min-height: 44px;
       }
       .studio-header {
         align-items: baseline;
@@ -101,6 +131,84 @@
         gap: 10px;
         justify-content: space-between;
         margin-bottom: 8px;
+      }
+      .element-editor {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 190px minmax(0, 1fr);
+        margin-bottom: 12px;
+      }
+      .element-list-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #studio-element-list {
+        min-height: 150px;
+        width: 100%;
+      }
+      .element-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .field-grid {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: minmax(150px, 1fr) 110px 150px 150px;
+      }
+      .mini-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .mini-toolbar button {
+        font-size: 11px;
+        padding: 4px 7px;
+      }
+      .chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-height: 24px;
+      }
+      .chip {
+        align-items: center;
+        background: #26324a;
+        border: 1px solid #4c617f;
+        border-radius: 999px;
+        color: #dbe8ff;
+        display: inline-flex;
+        font-size: 11px;
+        gap: 5px;
+        padding: 3px 7px;
+      }
+      .chip button {
+        background: transparent;
+        border: 0;
+        color: #9fc3ff;
+        cursor: pointer;
+        font-size: 12px;
+        padding: 0;
+      }
+      .setup-editor {
+        margin: 8px 0;
+      }
+      .setup-editor summary {
+        color: #aeb7c8;
+        cursor: pointer;
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+      .snapshot-status {
+        align-self: center;
+      }
+      @media (max-width: 850px) {
+        .element-editor,
+        .field-grid {
+          grid-template-columns: 1fr;
+        }
       }
       .inspector {
         background: #17191f;
@@ -135,26 +243,81 @@
         <button id="pause">Pause</button>
         <button id="reset">Reset scene</button>
         <button id="clear">Clear</button>
+        <button id="mfmjs-demo">ForkBomb / SwapWorm demo</button>
+        <button id="aer-overlay">Tile AER overlay</button>
         <button id="studio-toggle">Element studio</button>
       </div>
       <section class="studio" id="studio" hidden>
         <div class="studio-header">
           <strong>Element studio</strong>
-          <span class="subtle">Edit the JavaScript module, then apply it. Modules import the authoring API from <code>/src/main.ts</code> and must export <code>elements</code> with EMPTY first.</span>
+          <span class="subtle">Design individual elements, snapshot painted scenes as setup, or edit the generated module directly. Structured edits regenerate the module source.</span>
+        </div>
+        <div class="element-editor">
+          <div class="element-list-panel">
+            <label>Elements
+              <select id="studio-element-list" size="8"></select>
+            </label>
+            <div class="mini-toolbar">
+              <button id="studio-element-add">Add</button>
+              <button id="studio-element-remove">Remove</button>
+              <button id="studio-element-up">Up</button>
+              <button id="studio-element-down">Down</button>
+            </div>
+          </div>
+          <div class="element-fields">
+            <div class="field-grid">
+              <label>Name
+                <input id="studio-element-name" autocomplete="off" />
+              </label>
+              <label>Color
+                <input id="studio-element-color" type="color" />
+              </label>
+              <label>Generated variable
+                <input id="studio-element-variable" readonly title="Stable generated JavaScript variable name; edit the module source directly to change it" />
+              </label>
+              <label>Code kind
+                <select id="studio-element-kind">
+                  <option value="behavior">behavior body</option>
+                  <option value="program">program array</option>
+                </select>
+              </label>
+            </div>
+            <label>Classifications / tags</label>
+            <div class="chip-row" id="studio-class-chips"></div>
+            <input id="studio-class-input" placeholder="Add a tag and press Enter" autocomplete="off" />
+            <label>State object literal
+              <textarea id="studio-element-state" spellcheck="false"></textarea>
+            </label>
+            <label><span id="studio-code-label">Behavior code</span>
+              <textarea id="studio-element-code" spellcheck="false"></textarea>
+            </label>
+          </div>
+        </div>
+        <details class="setup-editor">
+          <summary>Initial setup code (used when no scene snapshot is active)</summary>
+          <textarea id="studio-setup-code" spellcheck="false"></textarea>
+        </details>
+        <div class="toolbar">
+          <button id="studio-snapshot">Snapshot scene as setup</button>
+          <button id="studio-clear-snapshot">Clear snapshot</button>
+          <span class="subtle snapshot-status" id="studio-snapshot-status">no scene snapshot</span>
+        </div>
+        <div class="studio-header">
+          <strong>Generated module source</strong>
+          <span class="subtle">Advanced escape hatch: direct edits are applied, but structured element edits regenerate this source.</span>
         </div>
         <textarea id="studio-source" spellcheck="false"></textarea>
         <div class="toolbar">
           <button id="studio-apply">Apply &amp; reload</button>
+          <button id="studio-apply-scene">Apply + carry scene</button>
+          <button id="studio-regenerate">Regenerate from elements</button>
           <button id="studio-reset">Reset template</button>
         </div>
+        <p class="subtle">Apply &amp; reload starts from the configured setup or active snapshot. Apply + carry scene snapshots the live grid first, so same-name elements keep their positions, ages, state, and dynamic classifications across the reload.</p>
         <p class="subtle" id="studio-status"></p>
       </section>
       <div class="stats">
-        <div class="stat">center selections / second<strong id="probes">starting workers…</strong></div>
-        <div class="stat">active events / second<strong id="active">—</strong></div>
-        <div class="stat">workers × units<strong id="parallelism">—</strong></div>
-        <div class="stat">active probe fraction<strong id="fraction">—</strong></div>
-        <div class="stat">site AER<strong id="aer">—</strong></div>
+        <div class="stat">site AER<strong id="aer">starting workers…</strong></div>
       </div>
       <canvas id="view" width="512" height="256"></canvas>
       <section class="inspector" id="inspector">

@@ -1,5 +1,7 @@
 import { averageEventRate, BrowserParallelEngine, BrowserTileParallelEngine, DEFAULT_PARALLEL_ELEMENTS, DRegProgram, Empty, Engine, Res, SandProgram, WaterProgram } from "../src/main";
 import type { ElementDefinition } from "../src/main";
+import { createStudioController, readStoredStudioConfig, readStoredStudioSource } from "./studioController";
+import { createDefaultStudioConfig, generateStudioModule, STUDIO_SOURCE_STORAGE_KEY } from "./studioModel";
 
 const width = 512;
 const height = 256;
@@ -13,7 +15,6 @@ const eventsPerSlice = Number(options.get("slice") ?? 512);
 const targetAer = Number(options.get("aer") ?? 0);
 const requestedElementModuleUrl = options.get("elements");
 const studioMode = requestedElementModuleUrl === "studio";
-const studioStorageKey = "mfm-next:element-studio-source";
 
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Demo document is missing ${name}`);
@@ -25,39 +26,47 @@ const palette = required(document.querySelector<HTMLDivElement>("#palette"), "#p
 const pauseButton = required(document.querySelector<HTMLButtonElement>("#pause"), "#pause");
 const resetButton = required(document.querySelector<HTMLButtonElement>("#reset"), "#reset");
 const clearButton = required(document.querySelector<HTMLButtonElement>("#clear"), "#clear");
-const probesNode = required(document.querySelector<HTMLElement>("#probes"), "#probes");
-const activeNode = required(document.querySelector<HTMLElement>("#active"), "#active");
-const parallelismNode = required(document.querySelector<HTMLElement>("#parallelism"), "#parallelism");
-const fractionNode = required(document.querySelector<HTMLElement>("#fraction"), "#fraction");
 const aerNode = required(document.querySelector<HTMLElement>("#aer"), "#aer");
 const isolationNode = required(document.querySelector<HTMLElement>("#isolation"), "#isolation");
 const errorNode = required(document.querySelector<HTMLElement>("#error"), "#error");
 const studioPanel = required(document.querySelector<HTMLElement>("#studio"), "#studio");
 const studioSourceNode = required(document.querySelector<HTMLTextAreaElement>("#studio-source"), "#studio-source");
 const studioToggleButton = required(document.querySelector<HTMLButtonElement>("#studio-toggle"), "#studio-toggle");
+const mfmjsDemoButton = required(document.querySelector<HTMLButtonElement>("#mfmjs-demo"), "#mfmjs-demo");
+const aerOverlayButton = required(document.querySelector<HTMLButtonElement>("#aer-overlay"), "#aer-overlay");
 const studioApplyButton = required(document.querySelector<HTMLButtonElement>("#studio-apply"), "#studio-apply");
+const studioApplySceneButton = required(document.querySelector<HTMLButtonElement>("#studio-apply-scene"), "#studio-apply-scene");
 const studioResetButton = required(document.querySelector<HTMLButtonElement>("#studio-reset"), "#studio-reset");
 const studioStatusNode = required(document.querySelector<HTMLElement>("#studio-status"), "#studio-status");
+const studioElementList = required(document.querySelector<HTMLSelectElement>("#studio-element-list"), "#studio-element-list");
+const studioElementAddButton = required(document.querySelector<HTMLButtonElement>("#studio-element-add"), "#studio-element-add");
+const studioElementRemoveButton = required(document.querySelector<HTMLButtonElement>("#studio-element-remove"), "#studio-element-remove");
+const studioElementUpButton = required(document.querySelector<HTMLButtonElement>("#studio-element-up"), "#studio-element-up");
+const studioElementDownButton = required(document.querySelector<HTMLButtonElement>("#studio-element-down"), "#studio-element-down");
+const studioElementNameInput = required(document.querySelector<HTMLInputElement>("#studio-element-name"), "#studio-element-name");
+const studioElementColorInput = required(document.querySelector<HTMLInputElement>("#studio-element-color"), "#studio-element-color");
+const studioElementVariableInput = required(document.querySelector<HTMLInputElement>("#studio-element-variable"), "#studio-element-variable");
+const studioElementKindInput = required(document.querySelector<HTMLSelectElement>("#studio-element-kind"), "#studio-element-kind");
+const studioClassChips = required(document.querySelector<HTMLElement>("#studio-class-chips"), "#studio-class-chips");
+const studioClassInput = required(document.querySelector<HTMLInputElement>("#studio-class-input"), "#studio-class-input");
+const studioElementStateInput = required(document.querySelector<HTMLTextAreaElement>("#studio-element-state"), "#studio-element-state");
+const studioCodeLabel = required(document.querySelector<HTMLElement>("#studio-code-label"), "#studio-code-label");
+const studioElementCodeInput = required(document.querySelector<HTMLTextAreaElement>("#studio-element-code"), "#studio-element-code");
+const studioSetupCodeInput = required(document.querySelector<HTMLTextAreaElement>("#studio-setup-code"), "#studio-setup-code");
+const studioSnapshotButton = required(document.querySelector<HTMLButtonElement>("#studio-snapshot"), "#studio-snapshot");
+const studioClearSnapshotButton = required(document.querySelector<HTMLButtonElement>("#studio-clear-snapshot"), "#studio-clear-snapshot");
+const studioSnapshotStatusNode = required(document.querySelector<HTMLElement>("#studio-snapshot-status"), "#studio-snapshot-status");
+const studioRegenerateButton = required(document.querySelector<HTMLButtonElement>("#studio-regenerate"), "#studio-regenerate");
 const cellInspectorNode = required(document.querySelector<HTMLElement>("#cell-inspector"), "#cell-inspector");
 
 const context = required(canvas.getContext("2d", { alpha: false }), "2D canvas context");
 
-function readStoredStudioSource(): string | null {
-  try {
-    return window.localStorage.getItem(studioStorageKey);
-  } catch {
-    return null;
-  }
-}
-
 function writeStoredStudioSource(source: string): void {
-  window.localStorage.setItem(studioStorageKey, source);
-}
-
-async function fetchStudioTemplate(): Promise<string> {
-  const response = await fetch("/demo/studio-template.txt");
-  if (!response.ok) throw new Error(`Could not load element studio template: HTTP ${response.status}`);
-  return response.text();
+  try {
+    window.localStorage.setItem(STUDIO_SOURCE_STORAGE_KEY, source);
+  } catch {
+    // Applying still uses the in-memory source for this page when storage is unavailable.
+  }
 }
 
 function compileStudioSource(source: string): string {
@@ -65,16 +74,9 @@ function compileStudioSource(source: string): string {
   return source.replace(/(["'])\/src\/main\.ts[^"']*\1/g, (match, quote) => `${quote}${apiUrl}${quote}`);
 }
 
-let studioTemplateSource = "";
-const storedStudioSource = readStoredStudioSource();
-try {
-  studioTemplateSource = await fetchStudioTemplate();
-} catch (error) {
-  if (!storedStudioSource) {
-    errorNode.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
-  }
-}
-const studioSource = storedStudioSource ?? studioTemplateSource;
+const studioConfig = readStoredStudioConfig() ?? createDefaultStudioConfig();
+const generatedStudioSource = generateStudioModule(studioConfig);
+const studioSource = readStoredStudioSource() ?? generatedStudioSource;
 const configuredElementModuleUrl = studioMode
   ? studioSource
     ? URL.createObjectURL(new Blob([compileStudioSource(studioSource)], { type: "text/javascript" }))
@@ -186,8 +188,6 @@ hot?.dispose(() => {
 });
 window.addEventListener("pagehide", () => parallel.terminate());
 
-parallelismNode.textContent = `${parallel.workerCount} workers`;
-
 isolationNode.textContent = crossOriginIsolated
   ? "cross-origin isolated: SharedArrayBuffer enabled"
   : "not cross-origin isolated: SharedArrayBuffer may be unavailable";
@@ -221,24 +221,76 @@ for (const [label, element] of paletteEntries) {
 studioSourceNode.value = studioSource;
 studioPanel.hidden = !studioMode;
 studioStatusNode.textContent = studioMode
-  ? "Studio module active. Edit the source and choose Apply & reload to compile changes."
+  ? "Studio module active. Edit elements or source, then choose Apply & reload to compile changes."
   : "Studio inactive. Apply & reload stores this source and restarts with ?elements=studio.";
+
+const studioController = createStudioController({
+  config: studioConfig,
+  engine,
+  queueMutation: (mutator) => parallel.queueMutation(mutator),
+  sourceEditor: studioSourceNode,
+  statusNode: studioStatusNode,
+  snapshotStatusNode: studioSnapshotStatusNode,
+  elementList: studioElementList,
+  addButton: studioElementAddButton,
+  removeButton: studioElementRemoveButton,
+  upButton: studioElementUpButton,
+  downButton: studioElementDownButton,
+  nameInput: studioElementNameInput,
+  colorInput: studioElementColorInput,
+  variableInput: studioElementVariableInput,
+  kindInput: studioElementKindInput,
+  classChips: studioClassChips,
+  classInput: studioClassInput,
+  stateInput: studioElementStateInput,
+  codeLabel: studioCodeLabel,
+  codeInput: studioElementCodeInput,
+  setupInput: studioSetupCodeInput,
+  snapshotButton: studioSnapshotButton,
+  clearSnapshotButton: studioClearSnapshotButton,
+  regenerateButton: studioRegenerateButton,
+});
 
 studioToggleButton.addEventListener("click", () => {
   studioPanel.hidden = !studioPanel.hidden;
 });
 
-studioApplyButton.addEventListener("click", () => {
-  writeStoredStudioSource(studioSourceNode.value);
+function navigateToStudio(): void {
   const next = new URL(window.location.href);
   next.searchParams.set("elements", "studio");
   window.location.href = next.href;
+}
+
+function persistStudioAndNavigate(): void {
+  studioController.flushPendingGeneration();
+  writeStoredStudioSource(studioSourceNode.value);
+  navigateToStudio();
+}
+
+studioApplyButton.addEventListener("click", persistStudioAndNavigate);
+
+studioApplySceneButton.addEventListener("click", () => {
+  studioStatusNode.textContent = "Capturing the live scene before applying the new module…";
+  parallel.queueMutation(() => {
+    studioController.captureSceneAsSetup("Live scene captured; applying the regenerated module…");
+    persistStudioAndNavigate();
+  });
+});
+
+mfmjsDemoButton.addEventListener("click", () => {
+  const next = new URL(window.location.href);
+  next.searchParams.set("elements", "/demo/mfmjs-elements.ts");
+  window.location.href = next.href;
+});
+
+aerOverlayButton.addEventListener("click", () => {
+  tileAerOverlayEnabled = !tileAerOverlayEnabled;
+  aerOverlayButton.classList.toggle("selected", tileAerOverlayEnabled);
 });
 
 studioResetButton.addEventListener("click", () => {
-  if (!window.confirm("Replace the current studio source with the template?")) return;
-  studioSourceNode.value = studioTemplateSource;
-  writeStoredStudioSource(studioTemplateSource);
+  if (!window.confirm("Reset the structured studio template? Current element and source edits will be replaced.")) return;
+  studioController.resetToDefault();
   const next = new URL(window.location.href);
   next.searchParams.set("elements", "studio");
   window.location.href = next.href;
@@ -307,7 +359,7 @@ function inspectCell(x: number, y: number): void {
 
 let painting = false;
 function paintBrush(cx: number, cy: number, element: ElementDefinition): void {
-  const radius = element === Empty ? 7 : 4;
+  const radius = element === emptyElement ? 7 : 4;
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       if (dx * dx + dy * dy <= radius * radius && Math.random() < 0.85) engine.paint(cx + dx, cy + dy, element);
@@ -357,6 +409,27 @@ clearButton.addEventListener("click", () =>
 const image = context.createImageData(width, height);
 const output = new Uint32Array(image.data.buffer);
 const colorScratch = new Uint32Array(width * height);
+let tileAerOverlayEnabled = false;
+let latestTileAers: readonly number[] = [];
+
+function renderTileAerOverlay(tileParallel: BrowserTileParallelEngine): void {
+  if (!latestTileAers.length) return;
+  const maximum = Math.max(...latestTileAers, 1);
+  context.save();
+  context.font = "7px ui-monospace, monospace";
+  context.textBaseline = "top";
+  for (const tile of tileParallel.layout.tiles) {
+    const aer = latestTileAers[tile.id] ?? 0;
+    const intensity = Math.min(1, aer / maximum);
+    context.fillStyle = `rgba(255, 72, 24, ${0.05 + intensity * 0.25})`;
+    context.fillRect(tile.x0, tile.y0, tile.x1 - tile.x0, tile.y1 - tile.y0);
+    context.strokeStyle = "rgba(190, 210, 255, 0.28)";
+    context.strokeRect(tile.x0 + 0.5, tile.y0 + 0.5, tile.x1 - tile.x0 - 1, tile.y1 - tile.y0 - 1);
+    context.fillStyle = "rgba(255, 255, 255, 0.82)";
+    context.fillText(formatAer(aer), tile.x0 + 3, tile.y0 + 3);
+  }
+  context.restore();
+}
 
 function render(): void {
   const colors = engine.interiorColors(colorScratch);
@@ -365,6 +438,7 @@ function render(): void {
     output[index] = 0xff000000 | ((color & 0xff) << 16) | (color & 0x00ff00) | ((color >> 16) & 0xff);
   }
   context.putImageData(image, 0, 0);
+  if (tileAerOverlayEnabled && parallel instanceof BrowserTileParallelEngine) renderTileAerOverlay(parallel);
   requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
@@ -382,24 +456,24 @@ function formatAer(value: number): string {
   return value.toFixed(2);
 }
 
-function publishRates(probes: number, activeEvents: number, elapsed: number, units: string, aerDetail: string = ""): void {
-  probesNode.textContent = formatRate((probes * 1000) / elapsed);
-  activeNode.textContent = formatRate((activeEvents * 1000) / elapsed);
-  fractionNode.textContent = probes ? `${((activeEvents / probes) * 100).toFixed(1)}%` : "—";
-  aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}`;
-  parallelismNode.textContent = `${parallel.workerCount} workers × ${units}${targetAer > 0 ? ` @ ${targetAer}/site/s` : ""}`;
+function publishRates(probes: number, elapsed: number, aerDetail: string = ""): void {
+  aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}${targetAer > 0 ? ` @ ${targetAer}/site/s target` : ""}`;
 }
 
-function tileAerDetail(tileParallel: BrowserTileParallelEngine, current: Uint32Array, previous: Uint32Array, elapsed: number): string {
-  let minimum = Infinity;
-  let maximum = 0;
+function measureTileAers(tileParallel: BrowserTileParallelEngine, current: Uint32Array, previous: Uint32Array, elapsed: number): readonly number[] {
+  const values: number[] = [];
   for (const tile of tileParallel.layout.tiles) {
     const area = (tile.x1 - tile.x0) * (tile.y1 - tile.y0);
     const probes = (current[tile.id] - previous[tile.id]) >>> 0;
-    const aer = averageEventRate(probes, area, elapsed);
-    minimum = Math.min(minimum, aer);
-    maximum = Math.max(maximum, aer);
+    values[tile.id] = averageEventRate(probes, area, elapsed);
   }
+  return values;
+}
+
+function tileAerDetail(values: readonly number[]): string {
+  if (!values.length) return "";
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
   return Number.isFinite(minimum) ? ` (${formatAer(minimum)}–${formatAer(maximum)} by tile)` : "";
 }
 
@@ -415,10 +489,9 @@ async function simulateContinuousTiles(tileParallel: BrowserTileParallelEngine):
     const now = performance.now();
     const stats = tileParallel.sampleStats();
     const probes = (stats.probes - lastStats.probes) >>> 0;
-    const activeEvents = (stats.activeEvents - lastStats.activeEvents) >>> 0;
     const tileStats = tileParallel.sampleTileProbes();
-    const aerDetail = tileAerDetail(tileParallel, tileStats, lastTileStats, now - lastTime);
-    publishRates(probes, activeEvents, now - lastTime, `${tileParallel.layout.tiles.length} tiles`, aerDetail);
+    latestTileAers = measureTileAers(tileParallel, tileStats, lastTileStats, now - lastTime);
+    publishRates(probes, now - lastTime, tileAerDetail(latestTileAers));
     lastStats = stats;
     lastTileStats = tileStats;
     lastTime = now;
@@ -427,7 +500,6 @@ async function simulateContinuousTiles(tileParallel: BrowserTileParallelEngine):
 
 async function simulateDisjointBlocks(blockParallel: BrowserParallelEngine): Promise<void> {
   let statProbes = 0;
-  let statActive = 0;
   let statStarted = performance.now();
 
   for (;;) {
@@ -436,20 +508,17 @@ async function simulateDisjointBlocks(blockParallel: BrowserParallelEngine): Pro
       await new Promise((resolve) => setTimeout(resolve, 80));
       statStarted = performance.now();
       statProbes = 0;
-      statActive = 0;
       continue;
     }
 
     const result = await blockParallel.stepEpoch(eventsPerBlock);
     statProbes += result.probes;
-    statActive += result.activeEvents;
 
     const elapsed = performance.now() - statStarted;
     if (elapsed >= 500) {
-      publishRates(statProbes, statActive, elapsed, `${result.blocks} blocks`);
+      publishRates(statProbes, elapsed);
       statStarted = performance.now();
       statProbes = 0;
-      statActive = 0;
     }
   }
 }

@@ -13,6 +13,7 @@ export { AtomHandle, EventWindowView, RuntimeContext } from "./core/runtime";
 export { swap, swapRandom } from "./capabilities/swap";
 export { decay } from "./capabilities/decay";
 export { DReg, DRegProgram, Empty, Res, Sand, SandKernel, SandProgram, Water, WaterProgram } from "./elements/core";
+export { AntiForkBomb, ForkBomb, SwapWorm } from "./elements/mfmjs";
 export { chance, compileProgram, destroySelf, destroyTarget, ifSelf, ifTarget, moveAny, moveTarget, mutateTarget, neighborCount, selectRandom, sequence, swapAny, swapTarget, target, targetAny, writeSelf, writeTarget, ifSelfState } from "./compiler/program";
 export type { ChanceInput, ElementProgram, ProgramNode, StateComparison, StateWriteMode, TargetRuleBuilder, NeighborCountRuleBuilder } from "./compiler/program";
 export { createDisjointBlockPlan, eventWindowsOverlap, minimumDisjointCenterDistance, partitionGrid, validateDisjointBlockPlan } from "./parallel/partition";

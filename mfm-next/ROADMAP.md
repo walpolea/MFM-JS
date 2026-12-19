@@ -162,25 +162,30 @@ This layer should invite experimentation without hiding the underlying event-win
 
 ## Milestone D: element-authoring workbench
 
-The browser demo now contains the first element-studio loop:
+The browser demo now contains a structured element-studio loop:
 
-- edit a plain-JavaScript element module in the browser with `?elements=studio`
+- edit individual elements by name, color, classification chips, state schema, implementation kind, and code with `?elements=studio`
+- generate the underlying plain-JavaScript module while preserving a direct-source escape hatch
 - apply the source and reload it as a module shared by the main thread and workers
+- carry the live scene through an apply by snapshotting positions, ages, colors, dynamic classifications, and numeric state
+- snapshot painted or evolved scenes as reusable initial setup, or clear the snapshot to return to procedural setup code
+- keep generated variables stable across display-name renames and migrate snapshot type names through rename history
 - automatically add exported elements to the painting palette
 - surface module/compiler errors in the page while keeping the source editable
-- load a file-backed reference module with `?elements=/demo/custom-elements.ts`
+- load file-backed reference modules with `?elements=/demo/custom-elements.ts` or the mfm-js-inspired `?elements=/demo/mfmjs-elements.ts`
 - shift-click inspect atom type, implementation tier, state, age, and classifications
 - visualize the radius-4 neighborhood around the inspected cell as a text diagram
+- overlay per-tile AER and scheduling imbalance on the canvas
 
 The public authoring API is documented in `mfm-next/ELEMENTS.md`, and `.devin/skills/mfm-elements/SKILL.md` dogfoods that documentation as an agent-facing authoring layer.
 
 Remaining workbench milestones:
 
-- state-preserving hot reload rather than page reload/scene reset
+- true in-place hot reload without a page reload, including deliberate type/state migration semantics
+- snapshot compression or chunked persistence; dense scene snapshots are currently large verbose JSON
 - file watching or bidirectional synchronization with source files
 - richer graphical event-window visualization and per-site inspector details
 - pause and single-step simulation events
-- overlay per-tile AER and scheduling imbalance
 
 The target experience is:
 
@@ -196,6 +201,8 @@ The standard library should be written using the same public authoring capabilit
 - diffusion/resource fields
 - wires, signals, conductors
 - simple metabolic or agent-like systems
+
+The first compatibility examples are the imperative `ForkBomb`, `AntiForkBomb`, and linked-agent `SwapWorm` ports in `src/elements/mfmjs.ts`, demonstrated by `demo/mfmjs-elements.ts`. They are deliberately user-level `behavior` implementations rather than engine magic. Porting more of these mechanisms should drive missing declarative-IR requirements: linked structure maintenance, directional state, directional mutation, and multi-step agent bookkeeping.
 
 If engine maintainers need privileged capabilities to write these elements, the public authoring model is incomplete.
 

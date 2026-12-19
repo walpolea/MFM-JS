@@ -83,11 +83,16 @@ For browser validation, prefer the studio loop:
 http://127.0.0.1:5174/?elements=studio
 ```
 
-Edit the module in the **Element studio** panel and choose **Apply & reload**. Studio modules are plain JavaScript and import the API from `/src/main.ts`; applying reloads the page, recompiles the module in the main thread and workers, and preserves the source in browser localStorage. For the file-backed example instead of the editable studio, use:
+Use the structured **Element studio** editor first: select or add an element, then edit its name, color, classification chips, state object literal, implementation kind, and code. The studio regenerates a plain-JavaScript module automatically; the generated source remains available as an advanced escape hatch. Choose **Apply + carry scene** when iterating on behavior because it snapshots the live grid before reloading and preserves same-name elements' positions, state, age, colors, and dynamic classifications. Choose **Apply & reload** when intentionally restarting from procedural setup or the active scene snapshot. **Snapshot scene as setup** captures a painted/evolved scene as initial setup; **Clear snapshot** returns to setup code.
+
+Studio modules are plain JavaScript and import the API from `/src/main.ts`; applying reloads the page, recompiles the module in the main thread and workers, and preserves the source in browser localStorage. Display-name renames keep generated variables stable and record type-history so snapshots can migrate old atoms. For the file-backed examples instead of the editable studio, use:
 
 ```text
 http://127.0.0.1:5174/?elements=/demo/custom-elements.ts
+http://127.0.0.1:5174/?elements=/demo/mfmjs-elements.ts
 ```
+
+The second module demonstrates imperative ForkBomb, AntiForkBomb, and SwapWorm ports.
 
 If the dev server is not running, start it from the repository root with `npm run dev:next`. Verify that:
 
@@ -97,7 +102,7 @@ If the dev server is not running, start it from the repository root with `npm ru
 - pause/reset/clear still work;
 - the visual behavior matches the intended physics;
 - shift-click inspection reports the expected type, implementation tier, state, and neighborhood;
-- center-selection and AER statistics are plausible.
+- site AER and the per-tile AER range/overlay are plausible.
 
 Run broader validation before committing engine-facing changes:
 

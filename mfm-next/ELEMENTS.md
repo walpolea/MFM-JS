@@ -87,7 +87,16 @@ The demo includes a first authoring loop. Open:
 http://127.0.0.1:5174/?elements=studio
 ```
 
-or choose **Element studio** in the demo, edit the source, then choose **Apply & reload**. The edited module is stored in browser `localStorage`, compiled as a JavaScript blob module, and loaded independently by the main thread and workers. Compilation errors remain visible in the page while the source stays editable.
+or choose **Element studio** in the demo. The studio has two layers:
+
+1. a structured per-element editor with an element list plus name, color, classification chips, state object, implementation kind (`program` array or `behavior` body), and code;
+2. the generated plain-JavaScript module source as an advanced escape hatch.
+
+Structured edits regenerate the module source after a short debounce. Generated variables intentionally remain stable across display-name renames so setup code and exact-type references do not break merely because an element was renamed. Renames are also tracked so scene snapshots can migrate atoms from the old type name to the new one.
+
+Choose **Apply & reload** to compile the module and start from the configured setup or active snapshot. Choose **Apply + carry scene** to snapshot the live grid immediately before reloading; same-name elements then keep their positions, ages, numeric state, colors, and dynamic classifications across the reload. This is snapshot-based hot reload: the page still reloads, but the evolved scene is carried forward. **Snapshot scene as setup** uses the same capture mechanism without applying the module, turning a painted or evolved scene into the initial setup. **Clear snapshot** returns to the procedural setup code.
+
+The edited module is stored in browser `localStorage`, compiled as a JavaScript blob module, and loaded independently by the main thread and workers. Compilation errors remain visible in the page while the source stays editable.
 
 Studio modules must be plain browser JavaScript rather than TypeScript. Import the authoring API with:
 
@@ -95,9 +104,17 @@ Studio modules must be plain browser JavaScript rather than TypeScript. Import t
 import { defineElement, Empty, EW, targetAny } from "/src/main.ts";
 ```
 
-The studio rewrites that root-relative import to the current dev-server origin so it also resolves inside worker-created blob modules. Applying a module currently reloads the page and recreates the scene; it is not yet state-preserving hot reload.
+The studio rewrites that root-relative import to the current dev-server origin so it also resolves inside worker-created blob modules. `demo/studio-template.txt` is a compact file-backed example of the same module shape.
 
-Shift-click the canvas to inspect a cell. The inspector shows the element implementation tier (`compiled program`, JavaScript `behavior`, `kernel`, or dormant/data), state fields, age, classifications, and a text diagram of the surrounding radius-4 event-window shape.
+Shift-click the canvas to inspect a cell. The inspector shows the element implementation tier (`compiled program`, JavaScript `behavior`, `kernel`, or dormant/data), state fields, age, classifications, and a text diagram of the surrounding radius-4 event-window shape. The **Tile AER overlay** button visualizes the most recent per-tile average event rates over the simulation canvas.
+
+A small mfm-js compatibility demo is available with:
+
+```text
+http://127.0.0.1:5174/?elements=/demo/mfmjs-elements.ts
+```
+
+It currently demonstrates imperative `ForkBomb`, `AntiForkBomb`, and `SwapWorm` ports. Those elements intentionally use `behavior` because their linked-agent semantics are not yet expressible in the declarative IR.
 
 ## Event-window coordinates
 
@@ -390,7 +407,8 @@ For a small deterministic test, construct an `Engine`, paint atoms, invoke `runE
 ## Current limitations
 
 - Branch-heavy fluent authoring is still primitive; complex interactions use low-level nodes.
-- The studio apply/reload loop currently reloads the page and recreates the scene; state-preserving hot reload and file synchronization are not implemented yet.
+- The studio hot-reload path is snapshot-based and still reloads the page; true in-place module replacement and file synchronization are not implemented yet.
+- Scene snapshots are currently verbose JSON embedded in the generated module and `localStorage`; very dense scenes may exceed storage or become expensive to regenerate. Compression/chunking is planned.
 - Declarative programs do not yet expose every imperative capability.
 - State storage currently uses a fixed per-site stride; unusually large schemas require engine configuration.
 - GPU/WASM backends are planned after the rule IR stabilizes.

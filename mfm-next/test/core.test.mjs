@@ -16,6 +16,7 @@ import {
   DRegProgram,
   Empty,
   Engine,
+  ForkBomb,
   EW,
   horizontalEdgeLockId,
   ifSelfState,
@@ -33,6 +34,7 @@ import {
   WINDOW_OFFSETS,
   writeSelf,
   writeTarget,
+  SwapWorm,
 } from "../dist/mfm-next.js";
 
 const elements = [Empty, Sand, Res, DReg];
@@ -463,6 +465,43 @@ test("compiled programs execute through the same atomic mutation semantics", () 
 
   assert.equal(engine.typeNameAt(2, 1), "EMPTY");
   assert.equal(engine.typeNameAt(2, 2), "SAND_PROGRAM");
+});
+
+test("ForkBomb replicates into a random adjacent site and preserves itself", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, ForkBomb], seed: 1 });
+  engine.paint(2, 2, ForkBomb);
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeAt(2, 2), engine.resolve(ForkBomb));
+  assert.equal(countType(engine, ForkBomb), 2);
+});
+
+test("SwapWorm initial growth creates linked head and tail segments", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, SwapWorm], seed: 1 });
+  engine.paint(2, 2, SwapWorm);
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeAt(2, 2), engine.resolve(SwapWorm));
+  assert.equal(engine.typeAt(1, 2), engine.resolve(SwapWorm));
+  assert.equal(engine.readStateAt(2, 2, "ahead"), 1);
+  assert.equal(engine.readStateAt(2, 2, "behind"), -1);
+  assert.equal(engine.readStateAt(1, 2, "ahead"), -1);
+  assert.equal(engine.readStateAt(1, 2, "behind"), 4);
+  assert.equal(engine.readStateAt(1, 2, "growCount"), 7);
+});
+
+test("SwapWorm heads initialize a valid heading after growth", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, SwapWorm], seed: 1 });
+  engine.paint(2, 2, SwapWorm, { growCount: 1 });
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeAt(1, 2), engine.resolve(SwapWorm));
+  assert.equal(engine.readStateAt(1, 2, "growCount"), 0);
+
+  engine.runEventAt(1, 2);
+  const heading = engine.readStateAt(1, 2, "heading");
+  assert.equal(Number.isInteger(heading), true);
+  assert.equal(heading >= 0 && heading < 16, true);
 });
 
 test("registry decodes atom classification bits for inspection tools", () => {
