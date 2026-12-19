@@ -16,6 +16,33 @@ const targetAer = Number(options.get("aer") ?? 0);
 const requestedElementModuleUrl = options.get("elements");
 const studioMode = requestedElementModuleUrl === "studio";
 
+declare const __MFM_NEXT_DEPLOYED_BASE__: string | undefined;
+
+const deployedBasePath = typeof __MFM_NEXT_DEPLOYED_BASE__ === "string" ? __MFM_NEXT_DEPLOYED_BASE__ : null;
+
+function deployedAssetUrl(fileName: string): string {
+  return new URL(`${deployedBasePath}${fileName}`, window.location.origin).href;
+}
+
+function authoringApiUrl(): string {
+  return deployedBasePath
+    ? deployedAssetUrl("mfm-next-api.js")
+    : new URL("/src/main.ts", window.location.origin).href;
+}
+
+function resolveElementModuleUrl(requestedUrl: string): string {
+  const url = new URL(requestedUrl, window.location.origin);
+  if (deployedBasePath) {
+    const bundledModules: Record<string, string> = {
+      "/demo/custom-elements.ts": "demo-custom-elements.js",
+      "/demo/mfmjs-elements.ts": "demo-mfmjs-elements.js",
+    };
+    const bundled = bundledModules[url.pathname];
+    if (bundled) return deployedAssetUrl(bundled);
+  }
+  return url.href;
+}
+
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Demo document is missing ${name}`);
   return value;
@@ -70,7 +97,7 @@ function writeStoredStudioSource(source: string): void {
 }
 
 function compileStudioSource(source: string): string {
-  const apiUrl = new URL("/src/main.ts", window.location.origin).href;
+  const apiUrl = authoringApiUrl();
   return source.replace(/(["'])\/src\/main\.ts[^"']*\1/g, (match, quote) => `${quote}${apiUrl}${quote}`);
 }
 
@@ -82,7 +109,7 @@ const configuredElementModuleUrl = studioMode
     ? URL.createObjectURL(new Blob([compileStudioSource(studioSource)], { type: "text/javascript" }))
     : null
   : requestedElementModuleUrl
-    ? new URL(requestedElementModuleUrl, window.location.origin).href
+    ? resolveElementModuleUrl(requestedElementModuleUrl)
     : null;
 
 type PaintRect = (element: ElementDefinition, x0: number, y0: number, x1: number, y1: number, density?: number) => void;

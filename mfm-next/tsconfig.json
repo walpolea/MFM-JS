@@ -18,6 +18,8 @@
   "include": [
     "src",
     "demo",
-    "vite.config.mts"
+    "vite.config.mts",
+    "vite.demo.config.mts",
+    "vite.demo-modules.config.mts"
   ]
 }

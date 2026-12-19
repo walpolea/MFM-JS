@@ -18,6 +18,8 @@
   },
   "scripts": {
     "build": "vite build",
+    "build:demo": "vite build --config vite.demo.config.mts && vite build --config vite.demo-modules.config.mts",
+    "preview:demo": "vite preview --config vite.demo.config.mts",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "bench": "npm run build && node scripts/benchmark.mjs",

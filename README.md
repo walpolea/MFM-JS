@@ -46,8 +46,12 @@ Run these from the repository root:
 | `npm run bench:next:parallel` | Build and run disjoint-block parallel benchmarks |
 | `npm run bench:next:tile` | Build and run batch tile-ownership benchmarks |
 | `npm run bench:next:tile:continuous` | Build and run continuous-tile benchmarks |
+| `npm run build:next` | Build the mfm-next library |
+| `npm run build:next:demo` | Build the publishable `/mfm-next/` browser demo into `mfmrocks/public/mfm-next` |
 | `npm run validate:next:statistical` | Compare sequential and continuous-tile diffusion statistics |
 | `npm run preview` | Preview the built mfmrocks site |
+
+The site build runs `build:next:demo` automatically and copies the generated demo into `mfmrocks/dist/mfm-next`. Netlify serves it at `/mfm-next/`; `netlify.toml` fixes the root build command and publish directory, while `mfmrocks/public/_headers` supplies the cross-origin isolation headers required for `SharedArrayBuffer` workers. The generated files are intentionally ignored because they are rebuilt during site deployment.
 
 For the `mfm-next` browser demo, `?scheduler=tile` is the default continuous work-conserving mode, `?scheduler=disjoint` uses the older rotating disjoint scheduler, and `?aer=20` enables fixed-rate tile pacing at 20 center selections per site per second. Use `?elements=/demo/custom-elements.ts` to load the example custom-element module or `?elements=/demo/mfmjs-elements.ts` for the ForkBomb/AntiForkBomb/SwapWorm compatibility demo; modules must export `elements` with `EMPTY` first and may export `setup(engine, context)`. Use `?elements=studio` or the **Element studio** button for the structured element editor, generated-source editing, scene snapshots, snapshot-carried hot reload, cell inspector, and tile-AER overlay. See `mfm-next/ELEMENTS.md` for the authoring API.
 

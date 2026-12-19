@@ -23,6 +23,7 @@
     "test": "npm run test --workspaces --if-present",
     "bench:engine": "npm run bench --workspace mfm-js",
     "build:next": "npm run build --workspace mfm-next",
+    "build:next:demo": "npm run build:demo --workspace mfm-next",
     "test:next": "npm run test --workspace mfm-next",
     "bench:next": "npm run bench --workspace mfm-next",
     "bench:next:parallel": "npm run bench:parallel --workspace mfm-next",
