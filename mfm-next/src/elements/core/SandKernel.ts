@@ -31,6 +31,7 @@ export const SandKernel = defineElement({
     }
 
     const waterBit = runtime.registry.bitForClassification("WATER");
+    const waterType = runtime.registry.typeIdForName("WATER") ?? -1;
     const floats = (arrays.classBits[cell] & runtime.registry.bitForClassification("FLOATS")) !== 0;
     const indexes = floats ? SAND_KERNEL_FLOAT_INDEXES : SAND_KERNEL_SINK_INDEXES;
     if (floats && !runtime.random.oneIn(1.25)) return;
@@ -39,7 +40,7 @@ export const SandKernel = defineElement({
     let chosen = -1;
     for (const index of indexes) {
       const target = cell + grid.windowCellOffsets[index];
-      if (!arrays.valid[target] || (arrays.classBits[target] & waterBit) === 0) continue;
+      if (!arrays.valid[target] || (arrays.types[target] !== waterType && (arrays.classBits[target] & waterBit) === 0)) continue;
       candidateCount++;
       if (runtime.random.nextFloat() < 1 / candidateCount) chosen = target;
     }

@@ -611,7 +611,8 @@ test("registry decodes atom classification bits for inspection tools", () => {
   const engine = new Engine({ width: 2, height: 2, elements: [Empty, Tagged], seed: 1 });
   engine.paint(1, 1, Tagged);
   const cell = engine.grid.coordinateToIndex(1, 1);
-  assert.deepEqual(engine.registry.classificationNamesForBits(engine.grid.arrays.classBits[cell]).sort(), ["SOLID", "TAGGED"]);
+  assert.deepEqual(engine.registry.classificationNamesForBits(engine.grid.arrays.classBits[cell]), ["SOLID"]);
+  assert.equal(engine.runtime.registry.matches(engine.typeAt(1, 1), engine.grid.arrays.classBits[cell], "TAGGED"), true);
 });
 
 test("compiled emitter-style rules mutate adjacent empty targets without moving self", () => {
@@ -626,6 +627,17 @@ test("compiled emitter-style rules mutate adjacent empty targets without moving 
 
   assert.equal(engine.typeAt(2, 2), engine.resolve(EmitterTest));
   assert.equal(countType(engine, FizzTest), 1);
+});
+
+test("type names do not consume the limited classification bits", () => {
+  const manyElements = [
+    Empty,
+    ...Array.from({ length: 40 }, (_, index) => defineElement({ name: `SCALING_TYPE_${index}` })),
+  ];
+  const engine = new Engine({ width: 2, height: 2, elements: manyElements, seed: 1 });
+  assert.equal(engine.registry.elements.length, 41);
+  engine.paint(1, 1, manyElements[40]);
+  assert.equal(engine.runtime.registry.matches(engine.typeAt(1, 1), 0, "SCALING_TYPE_39"), true);
 });
 
 test("registry requires EMPTY as type zero", () => {

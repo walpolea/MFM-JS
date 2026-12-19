@@ -64,7 +64,7 @@ export class ElementRegistry {
 
   private compile(definition: ElementDefinition, id: number): CompiledElement {
     const name = definition.name.toUpperCase();
-    let classBits = this.bitForClassification(name);
+    let classBits = 0;
     for (const classification of definition.classes ?? []) {
       classBits |= this.bitForClassification(classification);
     }
@@ -143,6 +143,10 @@ export class ElementRegistry {
     return id;
   }
 
+  typeIdForName(input: string): number | undefined {
+    return this.idsByName.get(input.toUpperCase());
+  }
+
   typeName(id: number): string {
     return this.elements[id]?.name ?? "UNKNOWN";
   }
@@ -151,6 +155,8 @@ export class ElementRegistry {
     if (query === undefined) return true;
 
     if (typeof query === "string") {
+      const exactType = this.idsByName.get(query.toUpperCase());
+      if (exactType !== undefined && type === exactType) return true;
       const bit = this.classBitLookup[query] ?? this.classBitLookup[query.toUpperCase()];
       return bit !== undefined && (bits & bit) !== 0;
     }

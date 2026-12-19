@@ -298,7 +298,9 @@ function compileMatcher(registry: ElementRegistry, query: TypeQuery | undefined)
   if (query === undefined) return () => true;
 
   if (typeof query === "string") {
+    const exactType = registry.typeIdForName(query);
     const bit = registry.bitForClassification(query);
+    if (exactType !== undefined) return (type, bits) => type === exactType || (bits & bit) !== 0;
     return (_type, bits) => (bits & bit) !== 0;
   }
 
@@ -637,7 +639,10 @@ function fastNodeSupported(node: ProgramNode): boolean {
 function fastMatcherExpression(registry: ElementRegistry, query: TypeQuery | undefined, cellExpression: string): string {
   if (query === undefined) return "true";
   if (typeof query === "string") {
-    return `(classBits[${cellExpression}] & ${registry.bitForClassification(query)}) !== 0`;
+    const exactType = registry.typeIdForName(query);
+    const classificationTest = `(classBits[${cellExpression}] & ${registry.bitForClassification(query)}) !== 0`;
+    if (exactType !== undefined) return `(types[${cellExpression}] === ${exactType} || ${classificationTest})`;
+    return classificationTest;
   }
   if (typeof query === "number") return `types[${cellExpression}] === ${query}`;
   if (Array.isArray(query)) {

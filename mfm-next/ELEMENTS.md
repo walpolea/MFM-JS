@@ -44,7 +44,7 @@ Fields:
 | `kernel` | Expert numeric kernel. |
 | `dormant` | Explicitly override automatic dormancy detection. |
 
-Every element type automatically receives a classification bit with its own type name. Additional entries in `classes` are OR-ed into the initial classification bits.
+Every element type is addressable by its own type name in string queries. Type names do not consume the limited 32 classification bits; additional entries in `classes` are OR-ed into the initial classification bits.
 
 ### Source layout
 

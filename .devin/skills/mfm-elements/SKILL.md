@@ -55,7 +55,7 @@ The compiler generates a flattened numeric kernel when an entire program uses th
 - `sequence` is not a conditional branch; it executes every step.
 - `chance(4)` means one-in-four, not 4%. `{ selfState: "field" }` reads the state value as that denominator.
 - Strings are classification queries. Element definitions and numeric ids are exact-type queries.
-- Every element automatically gets a classification named after its type. Use exact element definitions when identity matters.
+- Every element is addressable by its type name in string queries, but type names do not consume classification bits. Use exact element definitions when identity matters.
 - `move` copies self to the target and writes the leaving element at the origin. `mutate` changes the target in place. `swap` exchanges full state.
 - A module's `elements` array must contain `EMPTY` first and must have stable ordering because workers independently reconstruct the registry.
 - Some geometric `EW` sets contain the origin where their original MFM geometric definition does; check `src/core/offsets.ts` before relying on them for non-EMPTY queries.
