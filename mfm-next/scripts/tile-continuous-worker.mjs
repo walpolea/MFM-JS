@@ -7,6 +7,7 @@ const CONTROL_PROBES = 2;
 const CONTROL_ACTIVE = 3;
 const CONTROL_BOUNDARY = 4;
 const CONTROL_SPINS = 5;
+const CONTROL_PACING = 7;
 
 const engine = new Engine({
   width: workerData.width,
@@ -30,7 +31,21 @@ const locks = workerData.locks;
 const control = workerData.control;
 const tileStats = workerData.tileStats;
 const base = workerData.controlBase;
-const eventsPerSlice = workerData.eventsPerSlice;
+const targetRate = (workerData.targetAer ?? 0) * totalTileArea;
+const paced = targetRate > 0;
+const eventsPerSlice = paced ? Math.max(1, Math.round(targetRate * 0.01)) : workerData.eventsPerSlice;
+const sliceMs = paced ? (eventsPerSlice / targetRate) * 1000 : 0;
+let nextSliceAt = performance.now() + sliceMs;
+
+function sleepUntil(deadline) {
+  for (;;) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return;
+    if (Atomics.load(control, base + CONTROL_RUNNING) === 0) return;
+    Atomics.wait(control, base + CONTROL_PACING, 0, Math.min(remaining, 1));
+  }
+}
+
 function waitWhilePaused() {
   if (Atomics.load(control, base + CONTROL_RUNNING) === 1) return;
   Atomics.store(control, base + CONTROL_PAUSED, 1);
@@ -89,5 +104,12 @@ for (;;) {
     if (!count) continue;
     Atomics.add(tileStats, tiles[tileIndex].id, count);
     localProbeCounts[tileIndex] = 0;
+  }
+
+  if (paced) {
+    sleepUntil(nextSliceAt);
+    const now = performance.now();
+    nextSliceAt += sliceMs;
+    if (nextSliceAt < now) nextSliceAt = now + sliceMs;
   }
 }

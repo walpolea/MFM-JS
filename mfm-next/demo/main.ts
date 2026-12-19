@@ -10,6 +10,7 @@ const configuredWorkers = Number(options.get("workers") ?? 0);
 const configuredScheduler = options.get("scheduler") ?? "tile";
 const configuredTileSize = Number(options.get("tile") ?? 128);
 const eventsPerSlice = Number(options.get("slice") ?? 512);
+const targetAer = Number(options.get("aer") ?? 0);
 
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Demo document is missing ${name}`);
@@ -77,6 +78,7 @@ const parallel =
         workerCount,
         tileSize: configuredTileSize,
         eventsPerSlice,
+        targetAer,
       });
 
 let running = true;
@@ -192,7 +194,7 @@ function publishRates(probes: number, activeEvents: number, elapsed: number, uni
   activeNode.textContent = formatRate((activeEvents * 1000) / elapsed);
   fractionNode.textContent = probes ? `${((activeEvents / probes) * 100).toFixed(1)}%` : "—";
   aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}`;
-  parallelismNode.textContent = `${parallel.workerCount} workers × ${units}`;
+  parallelismNode.textContent = `${parallel.workerCount} workers × ${units}${targetAer > 0 ? ` @ ${targetAer}/site/s` : ""}`;
 }
 
 function tileAerDetail(tileParallel: BrowserTileParallelEngine, current: Uint32Array, previous: Uint32Array, elapsed: number): string {

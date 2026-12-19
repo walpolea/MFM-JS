@@ -11,6 +11,7 @@ const CONTROL_PROBES = 2;
 const CONTROL_ACTIVE = 3;
 const CONTROL_BOUNDARY = 4;
 const CONTROL_SPINS = 5;
+const CONTROL_PACING = 7;
 
 interface InitMessage {
   type: "init";
@@ -24,6 +25,7 @@ interface InitMessage {
   tileStats: Int32Array;
   controlBase: number;
   eventsPerSlice: number;
+  targetAer?: number;
   tiles: OwnedTile[];
   elementModuleUrl?: string;
 }
@@ -51,6 +53,16 @@ function waitWhilePaused(control: Int32Array, base: number): void {
   Atomics.store(control, base + CONTROL_PAUSED, 0);
 }
 
+
+function sleepUntil(control: Int32Array, base: number, deadline: number): void {
+  for (;;) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return;
+    if (Atomics.load(control, base + CONTROL_RUNNING) === 0) return;
+    Atomics.wait(control, base + CONTROL_PACING, 0, Math.min(remaining, 1));
+  }
+}
+
 function runContinuousTileWorker(
   engine: Engine,
   locks: Int32Array,
@@ -58,6 +70,7 @@ function runContinuousTileWorker(
   tileStats: Int32Array,
   controlBase: number,
   eventsPerSlice: number,
+  targetAer: number,
   tiles: readonly OwnedTile[],
   layout: TileGridLayout
 ): void {
@@ -65,6 +78,11 @@ function runContinuousTileWorker(
   const localProbeCounts = new Uint32Array(tiles.length);
   const tileAreas = tiles.map((tile) => (tile.x1 - tile.x0) * (tile.y1 - tile.y0));
   const totalTileArea = tileAreas.reduce((sum, area) => sum + area, 0);
+  const targetRate = targetAer * totalTileArea;
+  const paced = targetRate > 0;
+  const sliceEvents = paced ? Math.max(1, Math.round(targetRate * 0.01)) : eventsPerSlice;
+  const sliceMs = paced ? (sliceEvents / targetRate) * 1000 : 0;
+  let nextSliceAt = performance.now() + sliceMs;
 
   for (;;) {
     waitWhilePaused(control, controlBase);
@@ -74,7 +92,7 @@ function runContinuousTileWorker(
     let boundaryEvents = 0;
     let spins = 0;
 
-    for (let index = 0; index < eventsPerSlice; index++) {
+    for (let index = 0; index < sliceEvents; index++) {
       let localTileIndex = 0;
       if (tiles.length > 1) {
         let pick = engine.random.below(totalTileArea);
@@ -116,6 +134,13 @@ function runContinuousTileWorker(
       Atomics.add(tileStats, tiles[tileIndex].id, count);
       localProbeCounts[tileIndex] = 0;
     }
+
+    if (paced) {
+      sleepUntil(control, controlBase, nextSliceAt);
+      const now = performance.now();
+      nextSliceAt += sliceMs;
+      if (nextSliceAt < now) nextSliceAt = now + sliceMs;
+    }
   }
 }
 
@@ -143,6 +168,7 @@ scope.onmessage = (event) => {
         message.tileStats,
         message.controlBase,
         message.eventsPerSlice,
+        message.targetAer ?? 0,
         message.tiles,
         message.layout
       );

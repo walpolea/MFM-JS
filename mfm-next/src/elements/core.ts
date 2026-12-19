@@ -1,6 +1,6 @@
 import { defineElement, u32 } from "../core/definition";
 import { swap, swapRandom } from "../capabilities/swap";
-import { chance, ifSelf, ifTarget, moveTarget, selectRandom, swapAny, swapTarget } from "../compiler/program";
+import { chance, ifSelf, ifTarget, moveTarget, selectRandom, swapTarget, targetAny } from "../compiler/program";
 import { EW } from "../core/offsets";
 import { swapCells } from "../core/grid";
 
@@ -40,9 +40,13 @@ export const SandProgram = defineElement({
   color: 0xffdd00,
   classes: ["SAND", "MOVABLE"],
   program: [
-    swapAny(EW.S, "EMPTY"),
-    swapAny([6, 8], "EMPTY"),
-    ifSelf("FLOATS", [swapAny([2, 5, 7], "WATER", 1.25)], [swapAny([3, 6, 8], "WATER")]),
+    targetAny(EW.S).is("EMPTY").swap(),
+    targetAny(EW.S_DIAGONALS).is("EMPTY").swap(),
+    ifSelf(
+      "FLOATS",
+      [targetAny(EW.N_TRIAD).is("WATER").chance(1.25).swap()],
+      [targetAny(EW.S_TRIAD).is("WATER").swap()]
+    ),
   ],
 });
 
@@ -107,9 +111,9 @@ export const WaterProgram = defineElement({
   color: 0x0011ee,
   classes: ["WATER"],
   program: [
-    swapAny(EW.S, "EMPTY"),
-    swapAny(EW.EQUATOR, "EMPTY"),
-    ifSelf("BUBBLY", [swapAny(EW.N_QUADRANT, "EMPTY")]),
+    targetAny(EW.S).is("EMPTY").swap(),
+    targetAny(EW.EQUATOR).is("EMPTY").swap(),
+    ifSelf("BUBBLY", [targetAny(EW.N_QUADRANT).is("EMPTY").swap()]),
   ],
 });
 

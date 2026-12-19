@@ -192,6 +192,51 @@ export const ifSelfState = (
   else: otherwise,
 });
 
+
+export interface TargetRuleBuilder {
+  is(query: TypeQuery): TargetRuleBuilder;
+  chance(oneIn: ChanceInput): TargetRuleBuilder;
+  then(actions: readonly ProgramNode[]): ProgramNode;
+  swap(): ProgramNode;
+  move(leaving?: ElementInput): ProgramNode;
+  mutate(element: ElementInput, stateOverrides?: Record<string, number>): ProgramNode;
+  destroy(): ProgramNode;
+  write(field: string, value: number, mode?: StateWriteMode): ProgramNode;
+}
+
+function createTargetRuleBuilder(indexes: readonly number[], query?: TypeQuery, oneIn?: ChanceInput): TargetRuleBuilder {
+  const complete = (actions: readonly ProgramNode[]): ProgramNode =>
+    selectRandom(indexes, oneIn === undefined ? actions : [chance(oneIn, actions)], query);
+
+  return {
+    is(nextQuery: TypeQuery): TargetRuleBuilder {
+      return createTargetRuleBuilder(indexes, nextQuery, oneIn);
+    },
+    chance(nextOneIn: ChanceInput): TargetRuleBuilder {
+      return createTargetRuleBuilder(indexes, query, nextOneIn);
+    },
+    then: complete,
+    swap(): ProgramNode {
+      return complete([swapTarget()]);
+    },
+    move(leaving?: ElementInput): ProgramNode {
+      return complete([moveTarget(leaving)]);
+    },
+    mutate(element: ElementInput, stateOverrides?: Record<string, number>): ProgramNode {
+      return complete([mutateTarget(element, stateOverrides)]);
+    },
+    destroy(): ProgramNode {
+      return complete([destroyTarget()]);
+    },
+    write(field: string, value: number, mode: StateWriteMode = "set"): ProgramNode {
+      return complete([writeTarget(field, value, mode)]);
+    },
+  };
+}
+
+export const targetAny = (indexes: readonly number[]): TargetRuleBuilder => createTargetRuleBuilder(indexes);
+export const target = (index: number): TargetRuleBuilder => createTargetRuleBuilder([index]);
+
 type CompiledNode = (runtime: RuntimeContext, cell: number, target: number) => boolean;
 type CompiledMatcher = (bits: number) => boolean;
 type CompiledChance = (runtime: RuntimeContext, cell: number) => number;

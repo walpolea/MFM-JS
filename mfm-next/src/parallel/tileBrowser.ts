@@ -14,6 +14,7 @@ export interface BrowserTileParallelEngineOptions {
   readonly workerCount?: number;
   readonly tileSize?: number;
   readonly eventsPerSlice?: number;
+  readonly targetAer?: number;
   readonly elementModuleUrl?: string;
   readonly workerFactory?: () => Worker;
 }
@@ -73,6 +74,7 @@ export class BrowserTileParallelEngine {
   readonly workerCount: number;
   readonly tileSize: number;
   readonly eventsPerSlice: number;
+  readonly targetAer: number;
   readonly workers: Worker[] = [];
   readonly layout: TileGridLayout;
   readonly locks: Int32Array;
@@ -93,6 +95,7 @@ export class BrowserTileParallelEngine {
     const hardwareConcurrency = globalThis.navigator?.hardwareConcurrency ?? 2;
     this.tileSize = options.tileSize ?? 128;
     this.eventsPerSlice = options.eventsPerSlice ?? 512;
+    this.targetAer = options.targetAer ?? 0;
     this.elementModuleUrl = options.elementModuleUrl;
     this.workerFactory = options.workerFactory;
     this.layout = createTileGridLayout(this.engine.width, this.engine.height, this.tileSize);
@@ -129,6 +132,7 @@ export class BrowserTileParallelEngine {
             tileStats: this.tileStats,
             controlBase: controlBase(index),
             eventsPerSlice: this.eventsPerSlice,
+            targetAer: this.targetAer,
             tiles,
             elementModuleUrl: this.elementModuleUrl,
           },

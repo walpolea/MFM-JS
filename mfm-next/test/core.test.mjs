@@ -24,6 +24,7 @@ import {
   Sand,
   SandProgram,
   selectRandom,
+  targetAny,
   validateDisjointBlockPlan,
   verticalEdgeLockId,
   WaterProgram,
@@ -314,6 +315,19 @@ test("compiled water falls through the declarative program path", () => {
 
   assert.equal(engine.typeNameAt(2, 1), "EMPTY");
   assert.equal(engine.typeNameAt(2, 2), "WATER_PROGRAM");
+});
+
+test("fluent target rules support queries and state-driven chances", () => {
+  const CarefulHopper = defineElement({
+    name: "CAREFUL_HOPPER",
+    state: { pMove: 1 },
+    program: [targetAny(EW.S).is("EMPTY").chance({ selfState: "pMove" }).swap()],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, CarefulHopper], seed: 1 });
+  engine.paint(2, 1, CarefulHopper);
+  engine.runEventAt(2, 1);
+  assert.equal(engine.typeAt(2, 1), 0);
+  assert.equal(engine.typeAt(2, 2), 1);
 });
 
 test("compiled DReg replication binds the selected target and preserves movement semantics", () => {

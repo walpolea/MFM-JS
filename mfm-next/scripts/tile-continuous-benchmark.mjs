@@ -16,6 +16,7 @@ const height = Number(process.env.MFM_HEIGHT ?? 512);
 const requestedWorkerCount = Number(process.env.MFM_WORKERS ?? 8);
 const tileSize = Number(process.env.MFM_TILE_SIZE ?? 128);
 const eventsPerSlice = Number(process.env.MFM_EVENTS_PER_SLICE ?? 512);
+const targetAer = Number(process.env.MFM_TARGET_AER ?? 0);
 const durationMs = Number(process.env.MFM_DURATION_MS ?? 3000);
 
 function fillSparse(engine, element, every = 20) {
@@ -76,6 +77,7 @@ const workers = assignments.map((tiles, index) =>
       tileStats,
       controlBase: index * CONTROL_STRIDE,
       eventsPerSlice,
+      targetAer,
       tiles,
     },
   })
@@ -134,7 +136,7 @@ for (const tile of layout.tiles) {
 const finalElementCount = countType(engine, activeElement);
 
 console.log(
-  `continuous-tile ${process.env.MFM_FILL ?? "dense"} sand ${width}x${height}: ${(probes / elapsed / 1000).toFixed(2)}M probes/s, ${(activeEvents / elapsed / 1000).toFixed(2)}M active-events/s across ${workerCount} workers, AER ${averageEventRate(probes, width * height, elapsed).toFixed(1)}/site/s`
+  `continuous-tile ${process.env.MFM_FILL ?? "dense"} sand ${width}x${height}: ${(probes / elapsed / 1000).toFixed(2)}M probes/s, ${(activeEvents / elapsed / 1000).toFixed(2)}M active-events/s across ${workerCount} workers${targetAer ? `, target AER ${targetAer}` : ""}, AER ${averageEventRate(probes, width * height, elapsed).toFixed(1)}/site/s`
 );
 console.log(`tile AER range ${minimumTileAer.toFixed(1)}-${maximumTileAer.toFixed(1)}, boundary events ${((boundaryEvents / Math.max(1, probes)) * 100).toFixed(1)}%, lock spins/probe ${(spins / Math.max(1, probes)).toFixed(3)}`);
 console.log(`type conservation: ${initialElementCount} -> ${finalElementCount} ${initialElementCount === finalElementCount ? "ok" : "FAILED"}`);

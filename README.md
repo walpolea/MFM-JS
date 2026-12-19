@@ -49,4 +49,6 @@ Run these from the repository root:
 | `npm run validate:next:statistical` | Compare sequential and continuous-tile diffusion statistics |
 | `npm run preview` | Preview the built mfmrocks site |
 
+For the `mfm-next` browser demo, `?scheduler=tile` is the default continuous work-conserving mode, `?scheduler=disjoint` uses the older rotating disjoint scheduler, and `?aer=20` enables fixed-rate tile pacing at 20 center selections per site per second.
+
 The idea here is not to port MFM to JavaScript, but instead simulate it enough and provide an environment that is easy to quickly get hands-on with robust-first programming.

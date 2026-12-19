@@ -14,6 +14,7 @@ const tileSize = Number(process.env.MFM_TILE_SIZE ?? 32);
 const workerCount = Number(process.env.MFM_WORKERS ?? 3);
 const trialCount = Number(process.env.MFM_TRIALS ?? 5);
 const targetAer = Number(process.env.MFM_TARGET_AER ?? 20);
+const pacingAer = Number(process.env.MFM_PACING_AER ?? targetAer);
 const targetProbes = Math.floor(width * height * targetAer);
 const scenario = process.env.MFM_SCENARIO ?? "res-diffusion";
 const zLimit = Number(process.env.MFM_Z_LIMIT ?? 6);
@@ -135,6 +136,7 @@ async function runContinuousTrial(seed, probesWanted) {
         tileStats,
         controlBase: index * CONTROL_STRIDE,
         eventsPerSlice,
+        targetAer: pacingAer,
         tiles,
       },
     })
@@ -213,7 +215,7 @@ const elapsed = performance.now() - started;
 const conserved = sequentialResults.every((result) => result.conserved) && parallelResults.every((result) => result.conserved);
 const worstZ = comparisons.reduce((worst, comparison) => Math.max(worst, Math.abs(comparison.z)), 0);
 
-console.log(`statistical validation ${scenario} ${width}x${height}: ${trialCount} trials, target AER ${targetAer}, ${workerCount} workers, ${(elapsed / 1000).toFixed(1)}s`);
+console.log(`statistical validation ${scenario} ${width}x${height}: ${trialCount} trials, target AER ${targetAer}, ${workerCount} workers, ${(elapsed / 1000).toFixed(1)}s${pacingAer ? `, pacing AER ${pacingAer}` : ""}`);
 console.log(`probes/trial ${mean(parallelResults.map((result) => result.probes)).toFixed(0)}, type conservation ${conserved ? "ok" : "FAILED"}`);
 console.log(
   `tile probe distribution mean ${mean(parallelResults.map((result) => result.tileProbeMean)).toFixed(0)}, min/max ${(mean(parallelResults.map((result) => result.tileProbeMinimum / result.tileProbeMean))).toFixed(2)}/${(mean(parallelResults.map((result) => result.tileProbeMaximum / result.tileProbeMean))).toFixed(2)}`

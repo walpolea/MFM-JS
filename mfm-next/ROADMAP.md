@@ -14,10 +14,13 @@ Already implemented:
 - global and per-tile AER measurement in the browser demo
 - sequential, disjoint-block, batch-tile, and continuous-tile benchmark entry points
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
+- optional fixed-AER pacing for continuous tiles, enabled in the browser with `?aer=<events/site/second>` and in the validation harness with `MFM_PACING_AER`
 - a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, and state comparisons
+- a first fluent target-rule combinator layer: `targetAny(EW.S).is("EMPTY").chance(2).swap()`
+- named direction composites such as `EW.S_DIAGONALS`, `EW.N_TRIAD`, and `EW.S_TRIAD`
 - compiled declarative Water and DReg implementations used by the browser demo
 
-Initial validation finding: work-conserving tile execution can produce substantially uneven tile probe totals when tile workloads differ. In Res diffusion this reduces measured spread relative to uniform sequential probing even though directional center-of-mass bias remains small. This is not necessarily a locking failure; it is evidence that workload-dependent local time dilation is a first-order semantic design issue that the scheduler must either accept, correct, or expose explicitly.
+Validation finding: work-conserving tile execution can produce substantially uneven tile probe totals when tile workloads differ. In Res diffusion this reduces measured spread relative to uniform sequential probing even though directional center-of-mass bias remains small. A direct comparison showed tile probe ratios of roughly 0.74/1.18 and spread z scores of -3.31/-2.57 in work-conserving mode, while fixed-AER pacing produced tile ratios of 0.99/1.01 and reduced the worst spread z score to about 1.16. This strongly supports workload-dependent local time dilation—not locking corruption or directional bias—as the main semantic divergence.
 
 ## North-star architecture
 
@@ -84,19 +87,17 @@ AER is essential because MFM scalability is about maintaining a per-site event r
 
 ### Open scheduler question
 
-Continuous tile execution is currently work-conserving: busy or expensive tiles advance more slowly than simple or empty tiles. We need to decide whether tile-level AER uniformity is merely measured or is a semantic requirement.
+Continuous tile execution now supports both ends of the immediate policy spectrum:
 
-Candidate policies:
+1. **Fixed-AER tiles** — hardware-like and statistically much closer to uniform sequential probing, but throughput is capped and expensive tiles can fall behind the target.
+2. **Work-conserving tiles** — maximum utilization, but local time dilation.
+3. **Dynamic work stealing/ownership migration** — still the best long-term compromise, but the hardest to implement safely.
 
-1. **Fixed-rate tiles** — more hardware-like, but can waste CPU.
-2. **Work-conserving tiles** — current behavior; maximum utilization, but local time dilation.
-3. **Dynamic work stealing/ownership migration** — best long-term compromise, but the hardest to implement safely.
-
-The current plan is to measure first and pursue dynamic balancing only after the correctness harness exists.
+The validation harness defaults to fixed-AER pacing because its purpose is semantic regression detection. Browser execution defaults to work-conserving mode for throughput; `?aer=<rate>` opts into paced execution. The next scheduler milestone is a balanced/adaptive policy that approaches uniform site time without leaving large amounts of CPU idle.
 
 ## Milestone B: declarative physics rules v0
 
-The existing `program` tier proves that restricted rules can compile into fast kernels, but it is currently too low-level. Numeric event-window indexes and limited actions make it unsuitable as the main authoring experience.
+The `program` tier now has a useful low-level IR and the first fluent target-rule combinators, but it is not yet the intended end-user authoring experience. Branch-heavy interactions still expose low-level composition, and exact-type versus classification query semantics need to be made explicit.
 
 ### Core vocabulary
 
@@ -111,15 +112,16 @@ actions     swap, move, mutate, write, and destroy
 
 Required capabilities include:
 
-- named direction sets rather than raw numeric indexes
-- exact-element and classification queries
-- random target selection with target binding
-- conditional target/self rules
-- static and state-driven probabilities
-- neighbor counting
-- state reads, writes, increments, and comparisons
-- move/swap/mutate/destroy operations
-- ordered rule chains with fallthrough semantics
+- named direction sets rather than raw numeric indexes — first composites implemented
+- exact-element and classification queries — still needs explicit semantics
+- random target selection with target binding — implemented
+- conditional target/self rules — implemented
+- static and state-driven probabilities — implemented
+- neighbor counting — not yet implemented
+- state reads, writes, increments, and comparisons — implemented
+- move/swap/mutate/destroy operations — implemented
+- ordered rule chains with fallthrough semantics — implemented
+- ergonomic multi-branch target interactions — not yet implemented
 
 ### Reference ports
 
