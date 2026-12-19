@@ -32,6 +32,7 @@ export class ElementRegistry {
   readonly emptyId: number = 0;
   readonly stateStride: number;
 
+  private readonly definitions: readonly ElementDefinition[];
   private readonly idsByName = new Map<string, number>();
   private readonly idsByDefinition = new Map<ElementDefinition, number>();
   private readonly classBitLookup: Record<string, number> = Object.create(null);
@@ -43,6 +44,7 @@ export class ElementRegistry {
       throw new Error("Element registration must start with the EMPTY element at type id 0");
     }
     this.stateStride = stateStride;
+    this.definitions = definitions;
     this.elements = [];
     this.kernels = [];
 
@@ -104,6 +106,10 @@ export class ElementRegistry {
       kernel,
       dormant: definition.dormant ?? (!behavior && !definition.kernel && !definition.program),
     };
+  }
+
+  definitionForType(id: number): ElementDefinition | undefined {
+    return this.definitions[id];
   }
 
   bitForClassification(input: string): number {

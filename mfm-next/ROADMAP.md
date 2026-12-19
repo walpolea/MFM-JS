@@ -12,7 +12,9 @@ Already implemented:
 
 - continuous persistent-tile worker scheduling with boundary locking, including rectangular tile dimensions
 - global and per-tile AER measurement in the browser demo
-- sequential, disjoint-block, batch-tile, and continuous-tile benchmark entry points
+- sequential, disjoint-block, batch-tile, continuous-tile, and continuous-tile-matrix benchmark entry points
+- a generated-kernel pilot for the common declarative target/binding subset, including Sand, Water, and DReg-style branch interactions; unsupported nodes automatically use the closure-compiled fallback
+- a renderer fast path that converts directly from padded grid storage into the canvas `ImageData` buffer without an intermediate interior-color copy
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
 - a browser custom-element module path: `?elements=/demo/custom-elements.ts`, with automatic palette registration and optional module-controlled scene setup
 - live-adjustable fixed-AER pacing in the browser continuous-tile scheduler: zero pauses scheduling, positive rates pace execution, and the unbounded mode is best effort; the validation harness uses `MFM_PACING_AER`
@@ -212,17 +214,16 @@ If engine maintainers need privileged capabilities to write these elements, the 
 After the rule IR stabilizes, optimize in this order:
 
 1. **Generated CPU kernels**
-   - inline rule execution
-   - specialized exact-type matchers
-   - numeric state slots instead of string lookup
-   - constant folding and branch reduction
+   - the first pilot is implemented for random target binding, exact/classification matching, static and state-driven probabilities, self/target branches, and swap/move/mutate/destroy actions with numeric mutation state overrides
+   - extend coverage to state writes/comparisons, sequences, neighbor counts, and aggregate `swapAny`/`moveAny` forms
+   - continue flattening hot operations and constant folding without interpolating author-controlled strings into generated source
 2. **Scheduler optimization**
    - reduce boundary-lock convoying
    - measure ownership imbalance through tile AER
    - investigate work stealing or ownership migration
 3. **Rendering**
    - dirty rectangles or GPU texture upload
-   - avoid full-canvas copies when little changed
+   - avoid full-canvas conversion/upload when little changed
 4. **WASM**
    - predictable numeric CPU execution once the IR is stable
 5. **WebGPU**

@@ -343,6 +343,24 @@ test("compiled target mutation and target state writes use the selected event-wi
   assert.equal(engine.typeNameAt(1, 1), "RES");
 });
 
+test("generated mutation kernels apply numeric state overrides after type defaults", () => {
+  const Battery = defineElement({
+    name: "OVERRIDE_BATTERY",
+    state: { charge: 2 },
+  });
+  const Spawner = defineElement({
+    name: "OVERRIDE_SPAWNER",
+    program: [targetAny(EW.S).is("EMPTY").mutate(Battery, { charge: 9 })],
+  });
+  const engine = new Engine({ width: 3, height: 3, elements: [Empty, Spawner, Battery], seed: 1 });
+  assert.equal(engine.registry.elements[engine.resolve(Spawner)].kernel.name, "fastProgram");
+
+  engine.paint(1, 0, Spawner);
+  engine.runEventAt(1, 0);
+  assert.equal(engine.typeAt(1, 1), engine.resolve(Battery));
+  assert.equal(engine.readStateAt(1, 1, "charge"), 9);
+});
+
 test("compiled water falls through the declarative program path", () => {
   const engine = new Engine({ width: 5, height: 5, elements: [Empty, WaterProgram], seed: 4 });
   engine.paint(2, 1, WaterProgram);
@@ -350,6 +368,21 @@ test("compiled water falls through the declarative program path", () => {
 
   assert.equal(engine.typeNameAt(2, 1), "EMPTY");
   assert.equal(engine.typeNameAt(2, 2), "WATER_PROGRAM");
+});
+
+test("simple declarative movement programs use generated fast kernels with selective fallback", () => {
+  const fastEngine = new Engine({ width: 5, height: 5, elements: [Empty, WaterProgram], seed: 4 });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(WaterProgram)].kernel.name, "fastProgram");
+
+  const dregEngine = new Engine({ width: 5, height: 5, elements: [Empty, DRegProgram, Res], seed: 4 });
+  assert.equal(dregEngine.registry.elements[dregEngine.resolve(DRegProgram)].kernel.name, "fastProgram");
+
+  const CountingReactor = defineElement({
+    name: "COUNTING_REACTOR",
+    program: [neighborCount(EW.ADJACENT4WAY, Res).gte(2, [destroySelf()])],
+  });
+  const fallbackEngine = new Engine({ width: 5, height: 5, elements: [Empty, CountingReactor, Res], seed: 4 });
+  assert.notEqual(fallbackEngine.registry.elements[fallbackEngine.resolve(CountingReactor)].kernel.name, "fastProgram");
 });
 
 test("fluent target rules support queries and state-driven chances", () => {
@@ -487,6 +520,44 @@ test("custom elements retain unrestricted imperative behavior over the typed eve
 
   assert.equal(engine.readStateAt(2, 2, "energy"), 2);
   assert.equal(engine.grid.activeCount > 1, true);
+});
+
+test("generated and interpreted sand programs produce identical deterministic trajectories", () => {
+  const InterpretedSandProgram = defineElement({
+    ...SandProgram,
+    name: "SAND_PROGRAM_INTERPRETED",
+    program: [...(SandProgram.program ?? []), sequence([])],
+  });
+  const fastEngine = new Engine({ width: 12, height: 12, elements: [Empty, SandProgram, WaterProgram], seed: 19 });
+  const interpretedEngine = new Engine({ width: 12, height: 12, elements: [Empty, InterpretedSandProgram, WaterProgram], seed: 19 });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(SandProgram)].kernel.name, "fastProgram");
+  assert.notEqual(interpretedEngine.registry.elements[interpretedEngine.resolve(InterpretedSandProgram)].kernel.name, "fastProgram");
+
+  for (let y = 1; y < 11; y++) {
+    for (let x = 1; x < 11; x++) {
+      if ((x * 3 + y * 5) % 11 < 4) {
+        fastEngine.paint(x, y, SandProgram);
+        interpretedEngine.paint(x, y, InterpretedSandProgram);
+      } else if ((x * 7 + y * 2) % 17 < 2) {
+        fastEngine.paint(x, y, WaterProgram);
+        interpretedEngine.paint(x, y, WaterProgram);
+      }
+    }
+  }
+
+  for (let step = 0; step < 240; step++) {
+    const x = 1 + ((step * 5 + 3) % 10);
+    const y = 1 + ((step * 7 + 2) % 10);
+    fastEngine.runEventAt(x, y);
+    interpretedEngine.runEventAt(x, y);
+    if (step % 40 === 39) {
+      for (let yy = 0; yy < 12; yy++) {
+        for (let xx = 0; xx < 12; xx++) {
+          assert.equal(interpretedEngine.typeAt(xx, yy), fastEngine.typeAt(xx, yy), `step ${step} at ${xx},${yy}`);
+        }
+      }
+    }
+  }
 });
 
 test("compiled programs execute through the same atomic mutation semantics", () => {

@@ -50,6 +50,9 @@ export const SandProgram = defineElement({
   ],
 });
 
+const SAND_KERNEL_FLOAT_INDEXES = [2, 5, 7];
+const SAND_KERNEL_SINK_INDEXES = [3, 6, 8];
+
 export const SandKernel = defineElement({
   name: "SAND_KERNEL",
   symbol: "SND",
@@ -78,7 +81,7 @@ export const SandKernel = defineElement({
 
     const waterBit = runtime.registry.bitForClassification("WATER");
     const floats = (arrays.classBits[cell] & runtime.registry.bitForClassification("FLOATS")) !== 0;
-    const indexes = floats ? [2, 5, 7] : [3, 6, 8];
+    const indexes = floats ? SAND_KERNEL_FLOAT_INDEXES : SAND_KERNEL_SINK_INDEXES;
     if (floats && !runtime.random.oneIn(1.25)) return;
 
     let candidateCount = 0;

@@ -43,6 +43,10 @@ neighborCount(EW.ADJACENT8WAY, Fizz).gte(3, [rules])
 
 Use low-level `selectRandom` when several branches/actions must act on the same randomly selected target. Separate `targetAny` rules reselect targets independently.
 
+## Fast-kernel awareness
+
+The compiler generates a flattened numeric kernel when an entire program uses the supported fast subset: target binding, exact/classification queries, static or self-state chances, self/target branches, and target swap/move/mutate/destroy actions. Numeric mutation state overrides are supported. `sequence`, `neighborCount`, state writes/comparisons, and aggregate `swapAny`/`moveAny` currently force the whole program back to the slower closure-compiled path. That fallback is correct, just slower. When optimizing a hot element, prefer simple target-bound rules and verify the generated/fast path with the compiler tests or `kernel.name` in a scratch Node script.
+
 ## Semantic traps to check
 
 - Program arrays are ordered **fallthrough** chains: once a rule succeeds, later rules do not execute in that event.
@@ -110,7 +114,7 @@ Run broader validation before committing engine-facing changes:
 npm run validate:next:statistical
 ```
 
-Run `npm run bench:next` if the change affects hot declarative execution. Benchmarks on this machine are noisy; compare trends, not single-digit differences.
+Run `npm run bench:next:tile:matrix` if the change affects hot declarative execution. Use `MFM_MATRIX_REPS=2` or `3` for more robust comparisons and pause/close interactive browser demos first because their workers compete for CPU. Benchmarks on this machine are noisy; compare trends, not single-digit differences.
 
 ## Debugging guidance
 

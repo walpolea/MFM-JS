@@ -596,7 +596,243 @@ function runCompiledNodes(nodes: readonly CompiledNode[], runtime: RuntimeContex
   return false;
 }
 
+interface FastEmitContext {
+  registry: ElementRegistry;
+  owner: ElementDefinition | undefined;
+  nextId: number;
+  hoisted: string[];
+}
+
+function fastNumberLiteral(value: number): string {
+  if (Number.isNaN(value)) return "NaN";
+  if (value === Infinity) return "Infinity";
+  if (value === -Infinity) return "-Infinity";
+  return String(value);
+}
+
+function fastIndexesSupported(indexes: readonly number[]): boolean {
+  return indexes.length > 0 && indexes.every((index) => Number.isInteger(index) && index >= 0 && index < 41);
+}
+
+function fastNodeSupported(node: ProgramNode): boolean {
+  switch (node.op) {
+    case "select-random":
+      return fastIndexesSupported(node.indexes) && node.then.every(fastNodeSupported);
+    case "chance":
+      return node.then.every(fastNodeSupported);
+    case "if-self":
+    case "if-target":
+      return node.then.every(fastNodeSupported) && (node.else ?? []).every(fastNodeSupported);
+    case "swap-target":
+    case "move-target":
+    case "destroy-target":
+      return true;
+    case "mutate-target":
+      return Object.values(node.stateOverrides ?? {}).every((value) => typeof value === "number");
+    default:
+      return false;
+  }
+}
+
+function fastMatcherExpression(registry: ElementRegistry, query: TypeQuery | undefined, cellExpression: string): string {
+  if (query === undefined) return "true";
+  if (typeof query === "string") {
+    return `(classBits[${cellExpression}] & ${registry.bitForClassification(query)}) !== 0`;
+  }
+  if (typeof query === "number") return `types[${cellExpression}] === ${query}`;
+  if (Array.isArray(query)) {
+    if (query.length === 0) return "false";
+    return `(${query.map((part) => fastMatcherExpression(registry, part, cellExpression)).join(" || ")})`;
+  }
+  return `types[${cellExpression}] === ${registry.resolveType(query as ElementDefinition)}`;
+}
+
+function indentFastSource(source: string, prefix: string): string {
+  return source.split("\n").map((line) => line.length > 0 ? prefix + line : line).join("\n");
+}
+
+function emitFastChain(nodes: readonly ProgramNode[], context: FastEmitContext, targetVariable: string): string {
+  return nodes.map((node, index) => {
+    const emitted = emitFastNode(node, context, targetVariable);
+    if (index === 0) return emitted;
+    return `if (!changed) {\n${indentFastSource(emitted, "  ")}\n}`;
+  }).join("\n");
+}
+
+function fastChanceExpression(input: ChanceInput, context: FastEmitContext): string {
+  if (typeof input === "number") return fastNumberLiteral(input);
+  return `state[cell * stateStride + ${stateSlot(context.owner?.state, input.selfState)}]`;
+}
+
+function emitFastSelectRandom(
+  node: SelectRandomNode,
+  context: FastEmitContext
+): string {
+  const id = context.nextId++;
+  const targetIndexVariable = `targetIndex${id}`;
+  const candidateVariable = `candidate${id}`;
+  const countVariable = `candidateCount${id}`;
+  const iterationVariable = `index${id}`;
+  const selectedTargetVariable = `targetCell${id}`;
+  const matcher = (cellExpression: string) => fastMatcherExpression(context.registry, node.query, cellExpression);
+  const body = indentFastSource(emitFastChain(node.then, context, selectedTargetVariable), "    ");
+
+  if (node.indexes.length === 1) {
+    return `{
+  const ${selectedTargetVariable} = cell + offsets[${node.indexes[0]}];
+  if (valid[${selectedTargetVariable}] === 1 && (${matcher(selectedTargetVariable)})) {
+${body}
+  }
+}`;
+  }
+
+  const indexesVariable = `indexes${id}`;
+
+  if (node.indexes.length <= 4) {
+    const candidateVariables = node.indexes.map((_, position) => `${candidateVariable}_${position}`);
+    const declarations = node.indexes.map((index, position) =>
+      `  const ${candidateVariables[position]} = cell + offsets[${index}];`
+    ).join("\n");
+    const counts = node.indexes.map((_, position) =>
+      `  if (valid[${candidateVariables[position]}] === 1 && (${matcher(candidateVariables[position])})) {
+    ${countVariable}++;
+    matchMask${id} |= ${1 << position};
+  }`
+    ).join("\n");
+    const selections = node.indexes.map((index, position) =>
+      `    if ((matchMask${id} & ${1 << position}) !== 0 && wanted${id}-- === 0) ${targetIndexVariable} = ${index};`
+    ).join("\n");
+    return `{
+  let ${targetIndexVariable} = -1;
+  let ${countVariable} = 0;
+  let matchMask${id} = 0;
+${declarations}
+${counts}
+  if (${countVariable} > 0) {
+    let wanted${id} = random.below(${countVariable});
+${selections}
+  }
+  if (${targetIndexVariable} >= 0) {
+    const ${selectedTargetVariable} = cell + offsets[${targetIndexVariable}];
+${body}
+  }
+}`;
+  }
+
+  context.hoisted.push(`const ${indexesVariable} = Int32Array.from(${JSON.stringify([...node.indexes])});`);
+  return `{
+  let ${targetIndexVariable} = -1;
+  let ${countVariable} = 0;
+  for (let ${iterationVariable} = 0; ${iterationVariable} < ${indexesVariable}.length; ${iterationVariable}++) {
+    const ${candidateVariable} = cell + offsets[${indexesVariable}[${iterationVariable}]];
+    if (valid[${candidateVariable}] !== 1 || !(${matcher(candidateVariable)})) continue;
+    ${countVariable}++;
+    if (random.nextFloat() < 1 / ${countVariable}) ${targetIndexVariable} = ${indexesVariable}[${iterationVariable}];
+  }
+  if (${targetIndexVariable} >= 0) {
+    const ${selectedTargetVariable} = cell + offsets[${targetIndexVariable}];
+${body}
+  }
+}`;
+}
+
+function emitFastNode(node: ProgramNode, context: FastEmitContext, targetVariable: string): string {
+  switch (node.op) {
+    case "select-random":
+      return emitFastSelectRandom(node, context);
+    case "chance": {
+      const body = node.then.length === 0 ? "changed = true;" : emitFastChain(node.then, context, targetVariable);
+      return `if (random.oneIn(${fastChanceExpression(node.oneIn, context)})) {\n${indentFastSource(body, "  ")}\n}`;
+    }
+    case "if-self": {
+      const thenBody = emitFastChain(node.then, context, targetVariable);
+      const elseNodes = node.else ?? [];
+      const elseBody = elseNodes.length > 0 ? emitFastChain(elseNodes, context, targetVariable) : "";
+      const elseSource = elseBody.length > 0 ? ` else {\n${indentFastSource(elseBody, "  ")}\n}` : "";
+      return `if (${fastMatcherExpression(context.registry, node.query, "cell")}) {\n${indentFastSource(thenBody, "  ")}\n}${elseSource}`;
+    }
+    case "if-target": {
+      const thenBody = emitFastChain(node.then, context, targetVariable);
+      const elseNodes = node.else ?? [];
+      const elseBody = elseNodes.length > 0 ? emitFastChain(elseNodes, context, targetVariable) : "";
+      const elseSource = elseBody.length > 0 ? ` else {\n${indentFastSource(elseBody, "  ")}\n}` : "";
+      return `if (${targetVariable} >= 0 && (${fastMatcherExpression(context.registry, node.query, targetVariable)})) {\n${indentFastSource(thenBody, "  ")}\n}${elseSource}`;
+    }
+    case "swap-target":
+      return `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {
+  swapCells(grid, elements, cell, ${targetVariable});
+  changed = true;
+}`;
+    case "move-target": {
+      const leavingType = context.registry.resolveType(node.leaving);
+      return `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {
+  copyCell(grid, elements, cell, ${targetVariable});
+  writeType(grid, elements, cell, ${leavingType});
+  changed = true;
+}`;
+    }
+    case "mutate-target": {
+      const elementType = context.registry.resolveType(node.element);
+      const stateFields = Object.keys(context.registry.definitionForType(elementType)?.state ?? {});
+      const overrideWrites = Object.entries(node.stateOverrides ?? {})
+        .map(([field, value]) => ({ slot: stateFields.indexOf(field), value }))
+        .filter(({ slot }) => slot >= 0)
+        .map(({ slot, value }) => `  state[${targetVariable} * stateStride + ${slot}] = ${fastNumberLiteral(value)};`)
+        .join("\n");
+      return `if (${targetVariable} >= 0 && valid[${targetVariable}] === 1) {
+  writeType(grid, elements, ${targetVariable}, ${elementType});
+${overrideWrites}
+  changed = true;
+}`;
+    }
+    case "destroy-target":
+      return `if (${targetVariable} >= 0 && valid[${targetVariable}] === 1) {
+  writeType(grid, elements, ${targetVariable}, emptyId);
+  changed = true;
+}`;
+    default:
+      throw new Error(`Unsupported fast program node: ${node.op}`);
+  }
+}
+
+function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNode[], owner?: ElementDefinition): ElementKernel | undefined {
+  if (!nodes.every(fastNodeSupported)) return undefined;
+
+  try {
+    const context: FastEmitContext = { registry, owner, nextId: 0, hoisted: [] };
+    const body = emitFastChain(nodes, context, "rootTarget");
+    const source = `"use strict";
+${context.hoisted.join("\n")}
+return function fastProgram(runtime, cell) {
+  const grid = runtime.grid;
+  const arrays = grid.arrays;
+  const types = arrays.types;
+  const classBits = arrays.classBits;
+  const valid = arrays.valid;
+  const state = arrays.state;
+  const stateStride = grid.stateStride;
+  const offsets = grid.windowCellOffsets;
+  const elements = runtime.registry.elements;
+  const random = runtime.random;
+  const rootTarget = -1;
+  let changed = false;
+${indentFastSource(body, "  ")}
+};`;
+    const factory = new Function("swapCells", "copyCell", "writeType", "emptyId", source) as (
+      swap: typeof swapCells,
+      copy: typeof copyCell,
+      write: typeof writeType,
+      emptyType: number
+    ) => ElementKernel;
+    return factory(swapCells, copyCell, writeType, registry.emptyId);
+  } catch {
+    return undefined;
+  }
+}
+
 export function compileProgram(registry: ElementRegistry, program: ElementProgram, owner?: ElementDefinition): ElementKernel {
+  const fastKernel = compileFastProgram(registry, program, owner);
+  if (fastKernel) return fastKernel;
   const nodes = compileProgramNodes(registry, program, owner);
   return (runtime, cell) => {
     runCompiledNodes(nodes, runtime, cell, -1);

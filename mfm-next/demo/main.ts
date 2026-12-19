@@ -731,7 +731,6 @@ applyLayoutButton.addEventListener("click", () => {
 
 const image = context.createImageData(width, height);
 const output = new Uint32Array(image.data.buffer);
-const colorScratch = new Uint32Array(width * height);
 let tileAerOverlayEnabled = false;
 let latestTileAers: readonly number[] = [];
 
@@ -755,10 +754,14 @@ function renderTileAerOverlay(tileParallel: BrowserTileParallelEngine): void {
 }
 
 function render(): void {
-  const colors = engine.interiorColors(colorScratch);
-  for (let index = 0; index < colors.length; index++) {
-    const color = colors[index];
-    output[index] = 0xff000000 | ((color & 0xff) << 16) | (color & 0x00ff00) | ((color >> 16) & 0xff);
+  const colors = engine.grid.arrays.colors;
+  let outputIndex = 0;
+  for (let y = 0; y < height; y++) {
+    let cell = engine.grid.coordinateToIndex(0, y);
+    for (let x = 0; x < width; x++, cell++, outputIndex++) {
+      const color = colors[cell];
+      output[outputIndex] = 0xff000000 | ((color & 0xff) << 16) | (color & 0x00ff00) | ((color >> 16) & 0xff);
+    }
   }
   context.putImageData(image, 0, 0);
   if (tileAerOverlayEnabled && parallel instanceof BrowserTileParallelEngine) renderTileAerOverlay(parallel);

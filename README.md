@@ -46,12 +46,15 @@ Run these from the repository root:
 | `npm run bench:next:parallel` | Build and run disjoint-block parallel benchmarks |
 | `npm run bench:next:tile` | Build and run batch tile-ownership benchmarks |
 | `npm run bench:next:tile:continuous` | Build and run continuous-tile benchmarks |
+| `npm run bench:next:tile:matrix` | Build and run the continuous-tile workload/worker/tile benchmark matrix |
 | `npm run build:next` | Build the mfm-next library |
 | `npm run build:next:demo` | Build the publishable `/mfm-next/` browser demo into `mfmrocks/public/mfm-next` |
 | `npm run validate:next:statistical` | Compare sequential and continuous-tile diffusion statistics |
 | `npm run preview` | Preview the built mfmrocks site |
 
 The site build runs `build:next:demo` automatically and copies the generated demo into `mfmrocks/dist/mfm-next`. Netlify serves it at `/mfm-next/`; `netlify.toml` fixes the root build command and publish directory, while `mfmrocks/public/_headers` supplies the cross-origin isolation headers required for `SharedArrayBuffer` workers. The generated files are intentionally ignored because they are rebuilt during site deployment.
+
+The continuous-tile matrix compares dense, sparse, and mixed workloads across high-level behavior, declarative programs, handwritten kernels, grid sizes, worker counts, and square/rectangular tile geometry. It reports probes/s, active events/s, mean and per-tile AER, boundary percentage, lock spins, and type conservation. Use `MFM_MATRIX_DURATION_MS`, `MFM_MATRIX_WARMUP_MS`, `MFM_MATRIX_REPS`, `MFM_WIDTH`, `MFM_HEIGHT`, and `MFM_WORKERS` to adjust it; pass `--json` for machine-readable stdout or `--json-out=path` to write a comparison artifact. Interactive browser demos should be paused or closed while benchmarking because their workers otherwise compete for CPU.
 
 For the `mfm-next` browser demo, `?scheduler=tile` is the default continuous mode and `?scheduler=disjoint` uses the older rotating disjoint scheduler. The visible simulation controls adjust fixed-AER speed live (`0` pauses scheduling; the right end is unbounded best effort), manual or viewport-auto-fit rendering zoom, grid dimensions, rectangular tile dimensions or tile counts, layout presets, and worker count. Layout controls reload and restart the scene; they can also be seeded with `width`, `height`, `tilew`, `tileh`, `workers`, `zoom` (including `zoom=auto`), and `aer` query parameters. Omitting `aer` or using `aer=best` selects unbounded execution, while `aer=0` starts paused and positive values select fixed-rate tile pacing. Use `?elements=/demo/custom-elements.ts` to load the example custom-element module or `?elements=/demo/mfmjs-elements.ts` for the ForkBomb/AntiForkBomb/SwapWorm compatibility demo; modules must export `elements` with `EMPTY` first and may export `setup(engine, context)`. Use `?elements=studio` or the **Element studio** button for the structured element editor, generated-source editing, scene snapshots, snapshot-carried hot reload, cell inspector, and tile-AER overlay. See `mfm-next/ELEMENTS.md` for the authoring API.
 

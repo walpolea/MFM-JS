@@ -27,6 +27,7 @@
     "dev": "vite",
     "bench:tile": "npm run build && node scripts/tile-benchmark.mjs",
     "bench:tile:continuous": "npm run build && node scripts/tile-continuous-benchmark.mjs",
+    "bench:tile:matrix": "npm run build && node scripts/tile-matrix-benchmark.mjs",
     "validate:statistical": "npm run build && node scripts/statistical-validation.mjs"
   },
   "devDependencies": {

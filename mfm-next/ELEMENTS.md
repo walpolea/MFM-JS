@@ -309,6 +309,20 @@ Available comparisons mirror state comparisons:
 
 The query is optional. Omitting it counts all valid event-window sites in the index set.
 
+## Generated fast kernels
+
+The compiler first attempts to lower a whole `program` into a generated numeric kernel. The fast subset currently covers:
+
+- `selectRandom` / fluent `target` and `targetAny` target binding
+- exact-type and classification queries
+- static and self-state-driven `chance`
+- `ifSelf` and `ifTarget` branches
+- `swapTarget`, `moveTarget`, `destroyTarget`, and `mutateTarget` (including numeric state overrides)
+
+Generated kernels inline matcher bits, event-window indexes, target selection, probabilities, and state slots. Small candidate sets are evaluated without loop or closure dispatch overhead. Sand, Water, and DReg-style interactions use this path.
+
+If any node is unsupported, the entire program currently falls back to the slower closure-composed compiler rather than using a hybrid fast/slow split. Author-visible rule semantics are intended to remain the same across both paths. Generated source embeds numeric ids, bits, indexes, and probabilities only; author-controlled strings are never interpolated as code.
+
 ## Low-level program nodes
 
 The fluent helpers compile to ordinary program nodes. They can be composed directly when branch structure is clearer:
@@ -400,6 +414,7 @@ npm run typecheck
 npm test
 npm run validate:next:statistical
 npm run bench:next
+npm run bench:next:tile:matrix
 ```
 
 For a small deterministic test, construct an `Engine`, paint atoms, invoke `runEventAt`, and inspect `typeAt`, `typeNameAt`, or `readStateAt`. Use `engine.registry.classificationNamesForBits(bits)` when a test or tool needs to decode atom classification bits. The tests in `mfm-next/test/core.test.mjs` contain compact examples.
