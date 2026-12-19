@@ -83,7 +83,7 @@
     <main>
       <h1>mfm-next shared-memory parallel demo</h1>
       <div class="subtle">
-        Disjoint radius-safe blocks execute concurrently in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint.
+        Persistent radius-safe tiles execute continuously in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint. Use <code>?scheduler=disjoint</code> for the rotating disjoint-block scheduler.
       </div>
       <div class="toolbar" id="palette"></div>
       <div class="toolbar">
@@ -94,8 +94,9 @@
       <div class="stats">
         <div class="stat">center selections / second<strong id="probes">starting workers…</strong></div>
         <div class="stat">active events / second<strong id="active">—</strong></div>
-        <div class="stat">workers × blocks<strong id="parallelism">—</strong></div>
+        <div class="stat">workers × units<strong id="parallelism">—</strong></div>
         <div class="stat">active probe fraction<strong id="fraction">—</strong></div>
+        <div class="stat">site AER<strong id="aer">—</strong></div>
       </div>
       <canvas id="view" width="512" height="256"></canvas>
       <p class="subtle" id="isolation"></p>

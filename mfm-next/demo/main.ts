@@ -1,4 +1,4 @@
-import { BrowserParallelEngine, DEFAULT_PARALLEL_ELEMENTS, DReg, Empty, Engine, Res, SandProgram, Water } from "../src/main";
+import { averageEventRate, BrowserParallelEngine, BrowserTileParallelEngine, DEFAULT_PARALLEL_ELEMENTS, DReg, Empty, Engine, Res, SandProgram, Water } from "../src/main";
 import type { ElementDefinition } from "../src/main";
 
 const width = 512;
@@ -7,6 +7,9 @@ const options = new URLSearchParams(window.location.search);
 const eventsPerBlock = Number(options.get("epb") ?? 1024);
 const configuredBlockSize = Number(options.get("block") ?? 32);
 const configuredWorkers = Number(options.get("workers") ?? 0);
+const configuredScheduler = options.get("scheduler") ?? "tile";
+const configuredTileSize = Number(options.get("tile") ?? 128);
+const eventsPerSlice = Number(options.get("slice") ?? 512);
 
 function required<T>(value: T | null, name: string): T {
   if (value === null) throw new Error(`Demo document is missing ${name}`);
@@ -22,6 +25,7 @@ const probesNode = required(document.querySelector<HTMLElement>("#probes"), "#pr
 const activeNode = required(document.querySelector<HTMLElement>("#active"), "#active");
 const parallelismNode = required(document.querySelector<HTMLElement>("#parallelism"), "#parallelism");
 const fractionNode = required(document.querySelector<HTMLElement>("#fraction"), "#fraction");
+const aerNode = required(document.querySelector<HTMLElement>("#aer"), "#aer");
 const isolationNode = required(document.querySelector<HTMLElement>("#isolation"), "#isolation");
 const errorNode = required(document.querySelector<HTMLElement>("#error"), "#error");
 
@@ -58,13 +62,31 @@ function resetScene(): void {
 
 resetScene();
 
-const parallel = new BrowserParallelEngine({
-  engine,
-  workerCount: configuredWorkers || Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)),
-  blockSize: configuredBlockSize,
-  eventsPerBlock,
-  centerSelection: "active-dynamic",
+const workerCount = configuredWorkers || Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+const parallel =
+  configuredScheduler === "disjoint"
+    ? new BrowserParallelEngine({
+        engine,
+        workerCount,
+        blockSize: configuredBlockSize,
+        eventsPerBlock,
+        centerSelection: "active-dynamic",
+      })
+    : new BrowserTileParallelEngine({
+        engine,
+        workerCount,
+        tileSize: configuredTileSize,
+        eventsPerSlice,
+      });
+
+let running = true;
+
+const hot = (import.meta as ImportMeta & { hot?: { dispose(dispose: () => void): void } }).hot;
+hot?.dispose(() => {
+  running = false;
+  parallel.terminate();
 });
+window.addEventListener("pagehide", () => parallel.terminate());
 
 parallelismNode.textContent = `${parallel.workerCount} workers`;
 
@@ -123,9 +145,9 @@ canvas.addEventListener("pointerup", () => {
   painting = false;
 });
 
-let running = true;
 pauseButton.addEventListener("click", () => {
   running = !running;
+  if (parallel instanceof BrowserTileParallelEngine) void parallel.setRunning(running);
   pauseButton.textContent = running ? "Pause" : "Resume";
 });
 resetButton.addEventListener("click", () => parallel.queueMutation(() => resetScene()));
@@ -158,16 +180,64 @@ function formatRate(value: number): string {
   return value.toFixed(0);
 }
 
-async function simulate(): Promise<void> {
-  await parallel.init();
+function formatAer(value: number): string {
+  if (value >= 1000) return formatRate(value);
+  if (value >= 100) return value.toFixed(0);
+  if (value >= 10) return value.toFixed(1);
+  return value.toFixed(2);
+}
 
+function publishRates(probes: number, activeEvents: number, elapsed: number, units: string, aerDetail: string = ""): void {
+  probesNode.textContent = formatRate((probes * 1000) / elapsed);
+  activeNode.textContent = formatRate((activeEvents * 1000) / elapsed);
+  fractionNode.textContent = probes ? `${((activeEvents / probes) * 100).toFixed(1)}%` : "—";
+  aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}`;
+  parallelismNode.textContent = `${parallel.workerCount} workers × ${units}`;
+}
+
+function tileAerDetail(tileParallel: BrowserTileParallelEngine, current: Uint32Array, previous: Uint32Array, elapsed: number): string {
+  let minimum = Infinity;
+  let maximum = 0;
+  for (const tile of tileParallel.layout.tiles) {
+    const area = (tile.x1 - tile.x0) * (tile.y1 - tile.y0);
+    const probes = (current[tile.id] - previous[tile.id]) >>> 0;
+    const aer = averageEventRate(probes, area, elapsed);
+    minimum = Math.min(minimum, aer);
+    maximum = Math.max(maximum, aer);
+  }
+  return Number.isFinite(minimum) ? ` (${formatAer(minimum)}–${formatAer(maximum)} by tile)` : "";
+}
+
+async function simulateContinuousTiles(tileParallel: BrowserTileParallelEngine): Promise<void> {
+  let lastStats = tileParallel.sampleStats();
+  let lastTileStats = tileParallel.sampleTileProbes();
+  let lastTime = performance.now();
+
+  for (;;) {
+    await tileParallel.flushMutations();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const now = performance.now();
+    const stats = tileParallel.sampleStats();
+    const probes = (stats.probes - lastStats.probes) >>> 0;
+    const activeEvents = (stats.activeEvents - lastStats.activeEvents) >>> 0;
+    const tileStats = tileParallel.sampleTileProbes();
+    const aerDetail = tileAerDetail(tileParallel, tileStats, lastTileStats, now - lastTime);
+    publishRates(probes, activeEvents, now - lastTime, `${tileParallel.layout.tiles.length} tiles`, aerDetail);
+    lastStats = stats;
+    lastTileStats = tileStats;
+    lastTime = now;
+  }
+}
+
+async function simulateDisjointBlocks(blockParallel: BrowserParallelEngine): Promise<void> {
   let statProbes = 0;
   let statActive = 0;
   let statStarted = performance.now();
 
   for (;;) {
     if (!running) {
-      parallel.flushMutations();
+      blockParallel.flushMutations();
       await new Promise((resolve) => setTimeout(resolve, 80));
       statStarted = performance.now();
       statProbes = 0;
@@ -175,21 +245,24 @@ async function simulate(): Promise<void> {
       continue;
     }
 
-    const result = await parallel.stepEpoch(eventsPerBlock);
+    const result = await blockParallel.stepEpoch(eventsPerBlock);
     statProbes += result.probes;
     statActive += result.activeEvents;
 
     const elapsed = performance.now() - statStarted;
     if (elapsed >= 500) {
-      probesNode.textContent = formatRate((statProbes * 1000) / elapsed);
-      activeNode.textContent = formatRate((statActive * 1000) / elapsed);
-      fractionNode.textContent = statProbes ? `${((statActive / statProbes) * 100).toFixed(1)}%` : "—";
-      parallelismNode.textContent = `${parallel.workerCount} workers × ${result.blocks} blocks`;
+      publishRates(statProbes, statActive, elapsed, `${result.blocks} blocks`);
       statStarted = performance.now();
       statProbes = 0;
       statActive = 0;
     }
   }
+}
+
+async function simulate(): Promise<void> {
+  await parallel.init();
+  if (parallel instanceof BrowserTileParallelEngine) await simulateContinuousTiles(parallel);
+  else await simulateDisjointBlocks(parallel);
 }
 
 simulate().catch((error) => {

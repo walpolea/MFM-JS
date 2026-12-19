@@ -64,7 +64,7 @@ function measureSimulation(label, create) {
 
   const elapsed = performance.now() - start;
   const updates = frames * updatesPerFrame;
-  console.log(`${label}: ${(updates / elapsed / 1000).toFixed(2)}M updates/s`);
+  console.log(`${label}: ${(updates / elapsed / 1000).toFixed(2)}M updates/s, AER ${(updates / (tile.width * tile.height) / (elapsed / 1000)).toFixed(1)}/site/s`);
 }
 
 for (const [width, height] of [[64, 64], [256, 128], [512, 256]]) {

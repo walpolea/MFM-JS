@@ -22,7 +22,9 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "bench": "npm run build && node scripts/benchmark.mjs",
     "bench:parallel": "npm run build && node scripts/parallel-benchmark.mjs",
-    "dev": "vite"
+    "dev": "vite",
+    "bench:tile": "npm run build && node scripts/tile-benchmark.mjs",
+    "bench:tile:continuous": "npm run build && node scripts/tile-continuous-benchmark.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

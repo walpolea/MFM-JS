@@ -1,7 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
-import { createDisjointBlockPlan, DReg, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water } from "../dist/mfm-next.js";
+import { averageEventRate, createDisjointBlockPlan, DReg, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water } from "../dist/mfm-next.js";
 
 const width = Number(process.env.MFM_WIDTH ?? 256);
 const height = Number(process.env.MFM_HEIGHT ?? 128);
@@ -108,7 +108,7 @@ for (let epoch = 0; epoch < epochs; epoch++) {
 
 const elapsed = performance.now() - start;
 const finalElementCount = countType(activeElement);
-console.log(`parallel disjoint-block ${process.env.MFM_FILL ?? "dense"} sand ${width}x${height} (${process.env.MFM_CENTER_SELECTION ?? "site-probes"}): ${(totalEvents / elapsed / 1000).toFixed(2)}M probes/s, ${(totalActiveEvents / elapsed / 1000).toFixed(2)}M active-events/s across ${workerCount} workers`);
+console.log(`parallel disjoint-block ${process.env.MFM_FILL ?? "dense"} sand ${width}x${height} (${process.env.MFM_CENTER_SELECTION ?? "site-probes"}): ${(totalEvents / elapsed / 1000).toFixed(2)}M probes/s, ${(totalActiveEvents / elapsed / 1000).toFixed(2)}M active-events/s across ${workerCount} workers, AER ${averageEventRate(totalEvents, width * height, elapsed).toFixed(1)}/site/s`);
 console.log(`type conservation: ${initialElementCount} -> ${finalElementCount} ${initialElementCount === finalElementCount ? "ok" : "FAILED"}`);
 
 await Promise.all(workers.map((worker) => worker.terminate()));

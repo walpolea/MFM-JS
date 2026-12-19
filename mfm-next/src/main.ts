@@ -5,6 +5,7 @@ export type { EngineOptions, RegionStepResult } from "./core/engine";
 export { copyCell, createGridArrays, gridArraysAreShared, NumericGrid, swapCells, writeType } from "./core/grid";
 export type { GridArrays } from "./core/grid";
 export { EVENT_WINDOW_RADIUS, EW, WINDOW_OFFSETS } from "./core/offsets";
+export { averageEventRate } from "./core/metrics";
 export { SeededRandom } from "./core/random";
 export { ElementRegistry } from "./core/registry";
 export type { CompiledElement } from "./core/registry";
@@ -19,3 +20,7 @@ export type { ActiveBlock, DisjointBlockPlan, GridRegion, ParallelConflictSemant
 export { BrowserParallelEngine } from "./parallel/browser";
 export type { BrowserParallelEngineOptions, ParallelCenterSelection, ParallelEpochResult } from "./parallel/browser";
 export { DEFAULT_PARALLEL_ELEMENTS } from "./parallel/defaultElements";
+export { acquireAtomicLocks, assignTilesToWorkers, boundaryLockIds, cornerLockId, createTileGridLayout, createTileLocks, horizontalEdgeLockId, releaseAtomicLocks, verticalEdgeLockId } from "./parallel/tileLocks";
+export type { OwnedTile, TileGridLayout } from "./parallel/tileLocks";
+export { BrowserTileParallelEngine } from "./parallel/tileBrowser";
+export type { BrowserTileParallelEngineOptions, TileWorkerStats } from "./parallel/tileBrowser";

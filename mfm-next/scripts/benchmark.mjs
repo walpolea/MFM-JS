@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { DReg, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water } from "../dist/mfm-next.js";
+import { averageEventRate, DReg, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water } from "../dist/mfm-next.js";
 
 function mb(bytes) {
   return (bytes / 1024 / 1024).toFixed(1);
@@ -50,7 +50,7 @@ function measureSimulation(label, element, fill, frames = 60) {
   }
   const elapsed = performance.now() - start;
   const updates = frames * updatesPerFrame;
-  console.log(`${label}: ${(updates / elapsed / 1000).toFixed(2)}M events/s`);
+  console.log(`${label}: ${(updates / elapsed / 1000).toFixed(2)}M events/s, AER ${averageEventRate(updates, engine.width * engine.height, elapsed).toFixed(1)}/site/s`);
 }
 
 function measureProbeSimulation(label, element, fill, frames = 60) {
@@ -64,7 +64,7 @@ function measureProbeSimulation(label, element, fill, frames = 60) {
   }
   const elapsed = performance.now() - start;
   const probes = frames * probesPerFrame;
-  console.log(`${label}: ${(probes / elapsed / 1000).toFixed(2)}M probes/s`);
+  console.log(`${label}: ${(probes / elapsed / 1000).toFixed(2)}M probes/s, AER ${averageEventRate(probes, engine.width * engine.height, elapsed).toFixed(1)}/site/s`);
 }
 
 for (const [width, height] of [[64, 64], [256, 128], [512, 256]]) {

@@ -37,8 +37,8 @@ export function createGridArrays(cellCount: number, stateStride: number, shared:
     state: new Float64Array(arrayBuffer(cellCount * stateStride * 8, shared)),
     valid: new Uint8Array(arrayBuffer(cellCount, shared)),
     versions: new Uint32Array(arrayBuffer(cellCount * 4, shared)),
-    activeCenters: new Uint32Array(arrayBuffer(cellCount * 4, shared)),
-    activeSlots: new Int32Array(arrayBuffer(cellCount * 4, shared)),
+    activeCenters: new Uint32Array(cellCount),
+    activeSlots: new Int32Array(cellCount),
   };
 }
 

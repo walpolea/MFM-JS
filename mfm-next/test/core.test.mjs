@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDisjointBlockPlan, defineElement, DReg, Empty, Engine, EW, Res, Sand, SandProgram, validateDisjointBlockPlan, WINDOW_OFFSETS } from "../dist/mfm-next.js";
+import { assignTilesToWorkers, averageEventRate, boundaryLockIds, cornerLockId, createDisjointBlockPlan, createGridArrays, createTileGridLayout, createTileLocks, defineElement, DReg, Empty, Engine, EW, horizontalEdgeLockId, Res, Sand, SandProgram, validateDisjointBlockPlan, verticalEdgeLockId, WINDOW_OFFSETS } from "../dist/mfm-next.js";
 
 const elements = [Empty, Sand, Res, DReg];
 
@@ -146,6 +146,79 @@ test("disjoint block phases use a full randomly shuffled lattice cycle", () => {
   assert.equal(xPhases.size, first.pitch);
   assert.equal(yPhases.size, first.pitch);
   assert.equal(pairs.size, first.pitch * first.pitch);
+});
+
+
+
+test("average event rate is center selections per site per second", () => {
+  assert.equal(averageEventRate(1000, 100, 2000), 5);
+  assert.equal(averageEventRate(0, 100, 2000), 0);
+});
+
+test("shared grids keep active-center metadata worker-local", () => {
+  const arrays = createGridArrays(16, 8, true);
+  assert.equal(arrays.types.buffer instanceof SharedArrayBuffer, true);
+  assert.equal(arrays.activeCenters.buffer instanceof SharedArrayBuffer, false);
+  assert.equal(arrays.activeSlots.buffer instanceof SharedArrayBuffer, false);
+});
+
+test("tile boundary lock selection covers edges and corners in sorted order", () => {
+  const layout = createTileGridLayout(384, 256, 128);
+  const tile = layout.tiles.find((candidate) => candidate.column === 1 && candidate.row === 1);
+  assert.ok(tile);
+  const ids = new Int32Array(8);
+  const count = boundaryLockIds(layout, tile, tile.x0, tile.y0, 4, ids);
+  const selected = Array.from(ids.slice(0, count));
+  assert.deepEqual(selected, [...selected].sort((a, b) => a - b));
+  assert.equal(selected.includes(verticalEdgeLockId(layout, tile.column - 1, tile.row)), true);
+  assert.equal(selected.includes(horizontalEdgeLockId(layout, tile.column, tile.row - 1)), true);
+  assert.equal(selected.includes(cornerLockId(layout, tile.column, tile.row)), true);
+});
+
+
+test("tile assignment balances owned area across workers", () => {
+  const layout = createTileGridLayout(300, 200, 128);
+  const assignments = assignTilesToWorkers(layout, 3);
+  const areas = assignments.map((tiles) => tiles.reduce((sum, tile) => sum + (tile.x1 - tile.x0) * (tile.y1 - tile.y0), 0));
+  assert.deepEqual(assignments.flat().map((tile) => tile.id).sort((a, b) => a - b), layout.tiles.map((tile) => tile.id));
+  assert.ok(Math.max(...areas) - Math.min(...areas) <= 4096);
+});
+
+
+test("overlapping cross-tile event windows always share a boundary lock", () => {
+  const layout = createTileGridLayout(48, 32, 16);
+  const firstIds = new Int32Array(8);
+  const secondIds = new Int32Array(8);
+
+  for (const first of layout.tiles) {
+    for (const second of layout.tiles) {
+      if (first === second || Math.abs(first.column - second.column) > 1 || Math.abs(first.row - second.row) > 1) continue;
+      for (let firstX = first.x0; firstX < first.x1; firstX++) {
+        for (let firstY = first.y0; firstY < first.y1; firstY++) {
+          if (boundaryLockIds(layout, first, firstX, firstY, 4, firstIds) === 0) continue;
+          const firstLocks = new Set(Array.from(firstIds.slice(0, boundaryLockIds(layout, first, firstX, firstY, 4, firstIds))));
+          for (let secondX = second.x0; secondX < second.x1; secondX++) {
+            for (let secondY = second.y0; secondY < second.y1; secondY++) {
+              if (Math.max(Math.abs(firstX - secondX), Math.abs(firstY - secondY)) > 8) continue;
+              const secondCount = boundaryLockIds(layout, second, secondX, secondY, 4, secondIds);
+              const overlapping = Array.from(secondIds.slice(0, secondCount)).some((id) => firstLocks.has(id));
+              assert.equal(overlapping, true, `unlocked overlap between (${firstX},${firstY}) and (${secondX},${secondY})`);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("tile interiors beyond the event-window guard require no locks", () => {
+  const layout = createTileGridLayout(384, 256, 128);
+  const tile = layout.tiles.find((candidate) => candidate.column === 1 && candidate.row === 1);
+  assert.ok(tile);
+  const ids = new Int32Array(8);
+  assert.equal(boundaryLockIds(layout, tile, tile.x0 + 32, tile.y0 + 32, 4, ids), 0);
+  const locks = createTileLocks(layout, true);
+  assert.equal(locks.length, layout.lockCount);
 });
 
 test("custom elements retain unrestricted imperative behavior over the typed event API", () => {
