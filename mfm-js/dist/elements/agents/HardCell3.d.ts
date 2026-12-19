@@ -2,9 +2,9 @@ import { Element, IElementType } from '../../mfm/Element';
 import { EventWindow, EWIndex } from '../../mfm/EventWindow';
 import { Direction } from '../../mfm/Wayfinder';
 export declare class HardCell3 extends Element {
-    static CREATE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static HC3x8: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static HC3x4: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
+    static CREATE: import('../../main').ElementCreator;
+    static HC3x8: import('../../main').ElementCreator;
+    static HC3x4: import('../../main').ElementCreator;
     static CELL_SITES: EWIndex[];
     static CELL_WANDER_MAP: Map<EWIndex, EWIndex[]>;
     static CELL_DIRECTION_MAP: Map<EWIndex, Direction>;

@@ -1,0 +1,116 @@
+---
+import '../../styles/main.scss';
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Learn MFM — MFM.ROCKS</title>
+	</head>
+	<body>
+		<main class="learn-index">
+			<nav class="breadcrumb">
+				<a href="/">&larr; Back to MFM.rocks Simulator</a>
+			</nav>
+			<h1>Learn the Movable Feast Machine</h1>
+			<p class="intro">
+				Interactive lessons using small, bespoke physics sets so you can step through individual atom events,
+				inspect local neighborhoods, and see how robust-first computation emerges from local rules.
+			</p>
+
+			<section class="lesson-cards">
+				<a class="lesson-card" href="/learn/event-window">
+					<span class="lesson-num">Lesson 1</span>
+					<h2>The EventWindow</h2>
+					<p>
+						Explore the 41-site Manhattan-distance-4 neighborhood: layers 1–4, edge clipping, local-only visibility,
+						and step-by-step event explanations.
+					</p>
+					<span class="lesson-cta">Open lesson &rarr;</span>
+				</a>
+			</section>
+		</main>
+	</body>
+</html>
+
+<style>
+	.learn-index {
+		width: 100%;
+		max-width: 820px;
+		padding: 2rem 1rem 4rem;
+	}
+
+	.breadcrumb {
+		margin-bottom: 1.5rem;
+	}
+
+	.breadcrumb a {
+		color: #e1325e;
+		text-decoration: none;
+	}
+
+	.breadcrumb a:hover {
+		text-decoration: underline;
+	}
+
+	h1 {
+		margin: 0 0 0.75rem;
+		font-size: 2rem;
+	}
+
+	.intro {
+		color: #d4d4d8;
+		line-height: 1.6;
+		margin: 0 0 2rem;
+	}
+
+	.lesson-cards {
+		display: grid;
+		gap: 1rem;
+	}
+
+	.lesson-card {
+		display: block;
+		background: #1b1d22;
+		border: 1px solid #323640;
+		border-radius: 10px;
+		padding: 1.25rem 1.5rem;
+		text-decoration: none;
+		color: inherit;
+		transition: border-color 0.15s ease, transform 0.15s ease;
+	}
+
+	.lesson-card:hover {
+		border-color: #e1325e;
+		transform: translateY(-1px);
+	}
+
+	.lesson-num {
+		font-size: 0.78rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: #22d3ee;
+		font-weight: 600;
+	}
+
+	.lesson-card h2 {
+		margin: 0.35rem 0 0.5rem;
+		font-size: 1.35rem;
+		color: #fafafa;
+	}
+
+	.lesson-card p {
+		margin: 0 0 0.9rem;
+		color: #a1a1aa;
+		line-height: 1.5;
+	}
+
+	.lesson-cta {
+		color: #e1325e;
+		font-weight: 600;
+		font-size: 0.9rem;
+	}
+</style>

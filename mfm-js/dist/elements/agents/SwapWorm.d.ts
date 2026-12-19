@@ -1,9 +1,9 @@
 import { Element, IElementType } from '../../mfm/Element';
 import { EventWindow, EWIndex } from '../../mfm/EventWindow';
 export declare class SwapWorm extends Element {
-    static CREATE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SMOLSW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static BIGSW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
+    static CREATE: import('../../main').ElementCreator;
+    static SMOLSW: import('../../main').ElementCreator;
+    static BIGSW: import('../../main').ElementCreator;
     constructor(type: IElementType, state?: any);
     init(): void;
     behave(ew: EventWindow): boolean;

@@ -1,15 +1,15 @@
 import { Element, IElementType } from '../../mfm/Element';
 import { EventWindow } from '../../mfm/EventWindow';
 export declare class Signal extends Element {
-    static CREATE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static N: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static NE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static E: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static S: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static W: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static NW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
+    static CREATE: import('../../main').ElementCreator;
+    static N: import('../../main').ElementCreator;
+    static NE: import('../../main').ElementCreator;
+    static E: import('../../main').ElementCreator;
+    static SE: import('../../main').ElementCreator;
+    static S: import('../../main').ElementCreator;
+    static SW: import('../../main').ElementCreator;
+    static W: import('../../main').ElementCreator;
+    static NW: import('../../main').ElementCreator;
     constructor(type: IElementType, state?: any);
     init(): void;
     behave(ew: EventWindow): void;

@@ -1,3 +1,5 @@
+import { RandomSource } from './RandomSource';
+import { EventRecorder } from './SimulationEvent';
 import { Site } from './Site';
 import { ICoordinate } from './TileCoordinate';
 export declare class Tile {
@@ -6,11 +8,13 @@ export declare class Tile {
     private _sites;
     sitesArray: Site[];
     eventWindowIndexes: Int32Array;
+    random?: RandomSource;
+    eventRecorder: EventRecorder | null;
     get sites(): Map<string, Site>;
     rands: Array<number>;
     cur: number;
     isRunning: boolean;
-    constructor(_width?: number, _height?: number);
+    constructor(_width?: number, _height?: number, random?: RandomSource);
     seedRandoms(): void;
     getSiteIndexByCoordinate(c: ICoordinate): number;
     getSiteByXY(x: number, y: number): Site;
