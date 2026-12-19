@@ -19,7 +19,8 @@ Read or inspect these files as needed:
 
 - `mfm-next/ELEMENTS.md` — authoring API and semantics
 - `mfm-next/demo/custom-elements.ts` — working browser module example
-- `mfm-next/src/elements/core.ts` — standard Sand/Water/DReg implementations
+- `mfm-next/src/elements/core/` — one file per standard Sand/Water/DReg element implementation
+- `mfm-next/src/elements/mfmjs/` — one file per legacy mfm-js compatibility element port
 - `mfm-next/src/compiler/program.ts` — actual declarative IR semantics
 - `mfm-next/test/core.test.mjs` — deterministic authoring/test patterns
 

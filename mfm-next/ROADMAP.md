@@ -205,7 +205,7 @@ The standard library should be written using the same public authoring capabilit
 - wires, signals, conductors
 - simple metabolic or agent-like systems
 
-The first compatibility examples are the imperative `ForkBomb`, `AntiForkBomb`, and linked-agent `SwapWorm` ports in `src/elements/mfmjs.ts`, demonstrated by `demo/mfmjs-elements.ts`. They are deliberately user-level `behavior` implementations rather than engine magic. Porting more of these mechanisms should drive missing declarative-IR requirements: linked structure maintenance, directional state, directional mutation, and multi-step agent bookkeeping.
+The first compatibility examples are the imperative `ForkBomb`, `AntiForkBomb`, and linked-agent `SwapWorm` ports in `src/elements/mfmjs/`, demonstrated by `demo/mfmjs-elements.ts`. They are deliberately user-level `behavior` implementations rather than engine magic. Porting more of these mechanisms should drive missing declarative-IR requirements: linked structure maintenance, directional state, directional mutation, and multi-step agent bookkeeping.
 
 If engine maintainers need privileged capabilities to write these elements, the public authoring model is incomplete.
 

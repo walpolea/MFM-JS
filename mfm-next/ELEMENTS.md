@@ -46,6 +46,10 @@ Fields:
 
 Every element type automatically receives a classification bit with its own type name. Additional entries in `classes` are OR-ed into the initial classification bits.
 
+### Source layout
+
+Built-in elements live one-per-file under `src/elements/core/`; legacy mfm-js compatibility ports live one-per-file under `src/elements/mfmjs/`. Each folder has a small `index.ts` barrel that preserves the public exports. When adding an element, create a new PascalCase file named after the exported element rather than extending a shared implementation file.
+
 ## Registering elements and browser modules
 
 A browser element module exports an `elements` array. `EMPTY` must be type id zero:
