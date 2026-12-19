@@ -119,12 +119,20 @@ export class Seeker extends Element {
       const primaryY: EWIndex | null = targetOffset.y > 0 ? 3 : targetOffset.y < 0 ? 2 : null;
       const savedSlide = this.rd("slideDir") as EWIndex | null;
 
-      // If currently sliding around a barrier, keep sliding until the blocked axis toward BEACON opens up.
-      if (savedSlide && emptyNeighbors.includes(savedSlide)) {
+      // If currently sliding around a barrier, take the opening as soon as the blocked axis clears;
+      // otherwise keep sliding along the barrier rather than doubling back.
+      if (savedSlide) {
         const blockedAxis = savedSlide === 2 || savedSlide === 3 ? primaryX : primaryY;
-        if (blockedAxis !== null && !emptyNeighbors.includes(blockedAxis)) {
-          ew.swap(savedSlide);
-          return;
+        if (blockedAxis !== null) {
+          if (emptyNeighbors.includes(blockedAxis)) {
+            this.wr("slideDir", null);
+            ew.swap(blockedAxis);
+            return;
+          }
+          if (emptyNeighbors.includes(savedSlide)) {
+            ew.swap(savedSlide);
+            return;
+          }
         }
       }
 
