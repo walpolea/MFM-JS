@@ -47,22 +47,34 @@ const sharedClassesForType = (type: IElementType): Set<string> => {
   return classes;
 };
 
+export interface ElementCreatorOptions {
+  registerGlobal?: boolean;
+}
+
+export interface ElementCreator {
+  (_typeDefinition?: IElementTypePartial, _state?: any): Element;
+  TYPE: IElementType;
+}
+
 export abstract class Element implements IElement {
   //creator creates an atom of element creation function with the ability to override BASE_TYPE element properties
-  static CREATOR(typeDefinition: IElementType, state: any = {}) {
+  static CREATOR(typeDefinition: IElementType, state: any = {}, options: ElementCreatorOptions = {}): ElementCreator {
     let type: IElementType = { ...typeDefinition };
     const hasDefaultState = hasKeys(state);
 
     //the create function can also take in IElementType properties to override on the fly.
-    const CREATE = (_typeDefinition: IElementTypePartial = undefined, _state: any = undefined): Element => {
+    const CREATE = ((_typeDefinition: IElementTypePartial = undefined, _state: any = undefined): Element => {
       const newtype = _typeDefinition && hasKeys(_typeDefinition) ? { ...type, ..._typeDefinition } : type;
       const newstate = hasDefaultState || (_state && hasKeys(_state)) ? { ...state, ..._state } : undefined;
       return new newtype.class(newtype, newstate);
-    };
+    }) as ElementCreator;
 
     type.CREATE = CREATE;
+    CREATE.TYPE = type;
 
-    ElementRegistry.registerType({ ...type, CREATE });
+    if (options.registerGlobal !== false) {
+      ElementRegistry.registerType({ ...type, CREATE });
+    }
 
     return CREATE;
   }

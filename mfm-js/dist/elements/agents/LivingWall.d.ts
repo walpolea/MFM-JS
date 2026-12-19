@@ -1,8 +1,8 @@
 import { Element, IElementType } from '../../mfm/Element';
 import { EventWindow } from '../../mfm/EventWindow';
 export declare class LivingWall extends Element {
-    static CREATE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static MOVABLE_LIVING_WALL: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
+    static CREATE: import('../../main').ElementCreator;
+    static MOVABLE_LIVING_WALL: import('../../main').ElementCreator;
     constructor(type: IElementType, state?: any);
     init(): void;
     behave(ew: EventWindow): void;

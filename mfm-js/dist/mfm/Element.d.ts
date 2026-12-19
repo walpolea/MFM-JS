@@ -22,8 +22,15 @@ export interface IElement {
     behave: Function;
     state?: any;
 }
+export interface ElementCreatorOptions {
+    registerGlobal?: boolean;
+}
+export interface ElementCreator {
+    (_typeDefinition?: IElementTypePartial, _state?: any): Element;
+    TYPE: IElementType;
+}
 export declare abstract class Element implements IElement {
-    static CREATOR(typeDefinition: IElementType, state?: any): (_typeDefinition?: IElementTypePartial, _state?: any) => Element;
+    static CREATOR(typeDefinition: IElementType, state?: any, options?: ElementCreatorOptions): ElementCreator;
     static UID: (length?: number) => string;
     TYPE: IElementType;
     state: any;

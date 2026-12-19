@@ -1,6 +1,8 @@
 import { Empty } from "../elements/core/Empty";
 import { IElementType } from "./Element";
 import { EventWindow } from "./EventWindow";
+import type { RandomSource } from "./RandomSource";
+import type { EventRecorder } from "./SimulationEvent";
 import { Site } from "./Site";
 import { ICoordinate, TileCoordinate } from "./TileCoordinate";
 
@@ -10,6 +12,8 @@ export class Tile {
   private declare _sites: Map<string, Site>;
   sitesArray: Site[];
   eventWindowIndexes: Int32Array;
+  random?: RandomSource;
+  eventRecorder: EventRecorder | null = null;
 
   get sites(): Map<string, Site> {
     if (!this._sites) {
@@ -26,9 +30,10 @@ export class Tile {
 
   isRunning: boolean = false;
 
-  constructor(_width: number = 1, _height: number = 1) {
+  constructor(_width: number = 1, _height: number = 1, random?: RandomSource) {
     this.width = _width;
     this.height = _height;
+    this.random = random;
     this.create();
 
     this.seedRandoms();
@@ -64,6 +69,9 @@ export class Tile {
   }
 
   getRandomSite(): Site {
+    if (this.random) {
+      return this.getSiteByXY(this.random.integerBelow(this.width), this.random.integerBelow(this.height));
+    }
     return this.getSiteByXY(~~(Math.random() * this.width), ~~(Math.random() * this.height));
   }
 

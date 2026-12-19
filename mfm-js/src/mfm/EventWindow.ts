@@ -229,6 +229,15 @@ export class EventWindow {
     return indexes.map((i) => this.getSite(i));
   }
 
+  private nextRandom(): number {
+    return this.tile?.random ? this.tile.random.next() : Math.random();
+  }
+
+  private randomInt(max: number): number {
+    if (max <= 0) return 0;
+    return this.tile?.random ? this.tile.random.integerBelow(max) : ~~(Math.random() * max);
+  }
+
   //get indexes of subset (of type) and possible only 1 random of the result
   //extremely useful in searching the event window for circumstances of element types
   filter(subset: EWIndex[], type: string | string[] | IElementType | IElementType[] = undefined, oneRandom: boolean = false): EWIndex[] {
@@ -245,7 +254,7 @@ export class EventWindow {
         if (!site || (type && !site.atom.is(type))) continue;
 
         candidateCount++;
-        if (Math.random() < 1 / candidateCount) {
+        if (this.nextRandom() < 1 / candidateCount) {
           chosen = index;
         }
       }
@@ -268,7 +277,8 @@ export class EventWindow {
   }
 
   random(siteSet: EWIndex[]): EWIndex {
-    const ri: EWIndex = siteSet[~~(Math.random() * siteSet.length)];
+    if (!siteSet || siteSet.length === 0) return undefined;
+    const ri: EWIndex = siteSet[this.randomInt(siteSet.length)];
     return this.getSite(ri) ? ri : undefined;
   }
 
@@ -383,12 +393,30 @@ export class EventWindow {
     const fromSite: Site = this.getSite(fromIndex);
 
     if (toSite && fromSite) {
+      const recorder = this.tile?.eventRecorder;
+      const fromTypeBefore = recorder ? fromSite.atom.TYPE.name : "";
+      const toTypeBefore = recorder ? toSite.atom.TYPE.name : "";
+
       toSite.atom = fromSite.atom;
 
       if (leavingElement) {
         fromSite.atom = leavingElement;
       } else {
         fromSite.atom = Empty.CREATE();
+      }
+
+      if (recorder) {
+        recorder.record({
+          kind: "move",
+          fromIndex,
+          from: { x: fromSite.location.coordinate.x, y: fromSite.location.coordinate.y },
+          fromTypeBefore,
+          fromTypeAfter: fromSite.atom.TYPE.name,
+          toIndex,
+          to: { x: toSite.location.coordinate.x, y: toSite.location.coordinate.y },
+          toTypeBefore,
+          toTypeAfter: toSite.atom.TYPE.name,
+        });
       }
       return true;
     }
@@ -401,7 +429,25 @@ export class EventWindow {
     const fromSite: Site = this.getSite(fromIndex);
 
     if (toSite && fromSite) {
+      const recorder = this.tile?.eventRecorder;
+      const fromTypeBefore = recorder ? fromSite.atom.TYPE.name : "";
+      const toTypeBefore = recorder ? toSite.atom.TYPE.name : "";
+
       [toSite.atom, fromSite.atom] = [fromSite.atom, toSite.atom];
+
+      if (recorder) {
+        recorder.record({
+          kind: "swap",
+          fromIndex,
+          from: { x: fromSite.location.coordinate.x, y: fromSite.location.coordinate.y },
+          fromTypeBefore,
+          fromTypeAfter: fromSite.atom.TYPE.name,
+          toIndex,
+          to: { x: toSite.location.coordinate.x, y: toSite.location.coordinate.y },
+          toTypeBefore,
+          toTypeAfter: toSite.atom.TYPE.name,
+        });
+      }
       return true;
     }
 
@@ -412,7 +458,20 @@ export class EventWindow {
     const targetSite: Site = this.getSite(targetIndex);
 
     if (targetSite) {
+      const recorder = this.tile?.eventRecorder;
+      const toTypeBefore = recorder ? targetSite.atom.TYPE.name : "";
+
       targetSite.atom = atom;
+
+      if (recorder) {
+        recorder.record({
+          kind: "replace",
+          toIndex: targetIndex,
+          to: { x: targetSite.location.coordinate.x, y: targetSite.location.coordinate.y },
+          toTypeBefore,
+          toTypeAfter: targetSite.atom.TYPE.name,
+        });
+      }
       return true;
     }
 
@@ -423,7 +482,20 @@ export class EventWindow {
     const targetSite: Site = this.getSite(targetIndex);
 
     if (targetSite) {
+      const recorder = this.tile?.eventRecorder;
+      const toTypeBefore = recorder ? targetSite.atom.TYPE.name : "";
+
       targetSite.atom = creatorParams ? atomCreator(...creatorParams) : atomCreator();
+
+      if (recorder) {
+        recorder.record({
+          kind: "mutate",
+          toIndex: targetIndex,
+          to: { x: targetSite.location.coordinate.x, y: targetSite.location.coordinate.y },
+          toTypeBefore,
+          toTypeAfter: targetSite.atom.TYPE.name,
+        });
+      }
       return true;
     }
 
@@ -437,14 +509,34 @@ export class EventWindow {
   }
 
   destroy(targetIndex: EWIndex = 0): boolean {
-    return this.mutate(targetIndex, Empty.CREATE);
+    const targetSite: Site = this.getSite(targetIndex);
+
+    if (targetSite) {
+      const recorder = this.tile?.eventRecorder;
+      const toTypeBefore = recorder ? targetSite.atom.TYPE.name : "";
+
+      targetSite.atom = Empty.CREATE();
+
+      if (recorder) {
+        recorder.record({
+          kind: "destroy",
+          toIndex: targetIndex,
+          to: { x: targetSite.location.coordinate.x, y: targetSite.location.coordinate.y },
+          toTypeBefore,
+          toTypeAfter: targetSite.atom.TYPE.name,
+        });
+      }
+      return true;
+    }
+
+    return false;
   }
 
   shuffleSites( siteSet: EWIndex[] ):EWIndex[] {
     var currentIndex = siteSet.length, temporaryValue, randomIndex;
 
     while (0 !== currentIndex) {
-      randomIndex = Math.floor(Math.random() * currentIndex);
+      randomIndex = this.randomInt(currentIndex);
       currentIndex -= 1;
       temporaryValue = siteSet[currentIndex];
       siteSet[currentIndex] = siteSet[randomIndex];

@@ -1,15 +1,15 @@
 import { Element, IElementType } from '../../mfm/Element';
 import { EventWindow } from '../../mfm/EventWindow';
 export declare class SwapLine extends Element {
-    static CREATE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static NORTH: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SOUTH: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static EAST: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static WEST: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static NW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static NE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SW: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
-    static SE: (_typeDefinition?: import('../../mfm/Element').IElementTypePartial, _state?: any) => Element;
+    static CREATE: import('../../main').ElementCreator;
+    static NORTH: import('../../main').ElementCreator;
+    static SOUTH: import('../../main').ElementCreator;
+    static EAST: import('../../main').ElementCreator;
+    static WEST: import('../../main').ElementCreator;
+    static NW: import('../../main').ElementCreator;
+    static NE: import('../../main').ElementCreator;
+    static SW: import('../../main').ElementCreator;
+    static SE: import('../../main').ElementCreator;
     constructor(type: IElementType, state?: any);
     init(): void;
     behave(ew: EventWindow): void;

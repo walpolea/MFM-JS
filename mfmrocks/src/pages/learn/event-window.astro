@@ -1,0 +1,77 @@
+---
+import '../../styles/main.scss';
+import EventWindowLesson from '../../components/learn/EventWindowLesson.vue';
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+		<title>The EventWindow — Learn MFM</title>
+	</head>
+	<body>
+		<main class="lesson-page">
+			<nav class="breadcrumb">
+				<a href="/learn">&larr; All Lessons</a>
+				<span class="sep">/</span>
+				<a href="/">Simulator</a>
+			</nav>
+			<header class="lesson-header">
+				<h1>The EventWindow</h1>
+				<p>
+					In an MFM, an atom never sees the whole grid. Whenever a site is chosen for an event, it can only read and
+					modify the 41 sites within Manhattan distance 4 — its <strong>EventWindow</strong>.
+				</p>
+			</header>
+
+			<EventWindowLesson client:only="vue" />
+		</main>
+	</body>
+</html>
+
+<style>
+	.lesson-page {
+		width: 100%;
+		max-width: 1120px;
+		padding: 1.5rem 1rem 4rem;
+	}
+
+	.breadcrumb {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 1rem;
+		font-size: 0.9rem;
+	}
+
+	.breadcrumb a {
+		color: #e1325e;
+		text-decoration: none;
+	}
+
+	.breadcrumb a:hover {
+		text-decoration: underline;
+	}
+
+	.sep {
+		color: #52525b;
+	}
+
+	.lesson-header {
+		padding: 0 0 1.25rem;
+	}
+
+	.lesson-header h1 {
+		margin: 0 0 0.5rem;
+		font-size: 1.9rem;
+	}
+
+	.lesson-header p {
+		margin: 0;
+		color: #d4d4d8;
+		line-height: 1.55;
+		max-width: 780px;
+	}
+</style>

@@ -62,6 +62,8 @@ export declare class EventWindow {
     private makeWindow;
     getSite(index: EWIndex): Site;
     getSites(indexes: EWIndex[]): Site[];
+    private nextRandom;
+    private randomInt;
     filter(subset: EWIndex[], type?: string | string[] | IElementType | IElementType[], oneRandom?: boolean): EWIndex[];
     randomOfType(siteSet: EWIndex[], type: string | string[] | IElementType | IElementType[]): EWIndex;
     random(siteSet: EWIndex[]): EWIndex;
