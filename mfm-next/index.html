@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mfm-next parallel demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        background: #101114;
+        color: #ececf1;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      .subtle {
+        color: #a8abb8;
+        font-size: 14px;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 16px 0;
+      }
+      button {
+        border: 1px solid #444859;
+        background: #20222a;
+        color: inherit;
+        border-radius: 6px;
+        padding: 7px 11px;
+        cursor: pointer;
+      }
+      button:hover,
+      button.selected {
+        background: #38436a;
+        border-color: #6876ad;
+      }
+      canvas {
+        display: block;
+        width: min(100%, 1024px);
+        aspect-ratio: 2 / 1;
+        border: 1px solid #4a4d59;
+        background: black;
+        image-rendering: pixelated;
+        cursor: crosshair;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px;
+        margin: 14px 0;
+      }
+      .stat {
+        background: #1a1c22;
+        border: 1px solid #30333e;
+        border-radius: 8px;
+        padding: 10px;
+      }
+      .stat strong {
+        display: block;
+        font-size: 18px;
+        margin-top: 3px;
+      }
+      .error {
+        color: #ff8b8b;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>mfm-next shared-memory parallel demo</h1>
+      <div class="subtle">
+        Disjoint radius-safe blocks execute concurrently in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint.
+      </div>
+      <div class="toolbar" id="palette"></div>
+      <div class="toolbar">
+        <button id="pause">Pause</button>
+        <button id="reset">Reset scene</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div class="stats">
+        <div class="stat">center selections / second<strong id="probes">starting workers…</strong></div>
+        <div class="stat">active events / second<strong id="active">—</strong></div>
+        <div class="stat">workers × blocks<strong id="parallelism">—</strong></div>
+        <div class="stat">active probe fraction<strong id="fraction">—</strong></div>
+      </div>
+      <canvas id="view" width="512" height="256"></canvas>
+      <p class="subtle" id="isolation"></p>
+      <p class="error" id="error"></p>
+    </main>
+    <script type="module" src="/demo/main.ts"></script>
+  </body>
+</html>

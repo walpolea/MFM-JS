@@ -1,0 +1,33 @@
+{
+  "name": "mfm-next",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experimental data-oriented movable feast machine engine",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/mfm-next.js",
+  "module": "./dist/mfm-next.js",
+  "types": "./dist/main.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/main.d.ts",
+      "import": "./dist/mfm-next.js"
+    }
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "bench": "npm run build && node scripts/benchmark.mjs",
+    "bench:parallel": "npm run build && node scripts/parallel-benchmark.mjs",
+    "dev": "vite"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vite-plugin-dts": "^5.1.2"
+  }
+}

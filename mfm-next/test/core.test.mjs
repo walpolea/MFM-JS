@@ -1,0 +1,187 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDisjointBlockPlan, defineElement, DReg, Empty, Engine, EW, Res, Sand, SandProgram, validateDisjointBlockPlan, WINDOW_OFFSETS } from "../dist/mfm-next.js";
+
+const elements = [Empty, Sand, Res, DReg];
+
+test("grid exposes a 41-site event window with correct cardinal neighbors", () => {
+  const engine = new Engine({ width: 6, height: 5, elements, seed: 1 });
+  assert.equal(WINDOW_OFFSETS.length, 41);
+
+  engine.runEventAt(3, 2);
+  const center = engine.grid.coordinateToIndex(3, 2);
+  assert.equal(engine.grid.windowCell(center, 0), center);
+  assert.equal(engine.grid.windowCell(center, 1), engine.grid.coordinateToIndex(2, 2));
+  assert.equal(engine.grid.windowCell(center, 2), engine.grid.coordinateToIndex(3, 1));
+  assert.equal(engine.grid.windowCell(center, 3), engine.grid.coordinateToIndex(3, 3));
+  assert.equal(engine.grid.windowCell(center, 4), engine.grid.coordinateToIndex(4, 2));
+});
+
+test("event-window edges are invalid but memory accesses remain safe", () => {
+  const engine = new Engine({ width: 4, height: 4, elements, seed: 1 });
+  const center = engine.grid.coordinateToIndex(0, 0);
+  engine.runtime.reset(center);
+
+  assert.equal(engine.runtime.ew.exists(1), false);
+  assert.equal(engine.runtime.ew.exists(2), false);
+  assert.equal(engine.runtime.ew.exists(3), true);
+  assert.equal(engine.runtime.ew.exists(4), true);
+  assert.equal(engine.runtime.ew.type(1), -1);
+});
+
+test("paint, state defaults, and state overrides use typed storage", () => {
+  const engine = new Engine({ width: 3, height: 3, elements, seed: 1 });
+  engine.paint(1, 1, DReg);
+  assert.equal(engine.readStateAt(1, 1, "pDREG_CREATE"), 1000);
+
+  engine.paint(1, 1, DReg, { pDREG_CREATE: 7 });
+  assert.equal(engine.readStateAt(1, 1, "pDREG_CREATE"), 7);
+  assert.equal(engine.readStateAt(1, 1, "pRES_CREATE"), 200);
+});
+
+test("swap moves complete atom state rather than only the type", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 1 });
+  engine.paint(2, 1, DReg, { pDREG_CREATE: 7 });
+  const center = engine.grid.coordinateToIndex(2, 1);
+  engine.runtime.reset(center);
+
+  assert.equal(engine.runtime.ew.swap(3), true);
+  assert.equal(engine.typeNameAt(2, 1), "EMPTY");
+  assert.equal(engine.typeNameAt(2, 2), "DREG");
+  assert.equal(engine.readStateAt(2, 2, "pDREG_CREATE"), 7);
+});
+
+test("move copies the origin and writes the requested leaving element", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 1 });
+  engine.paint(2, 1, DReg, { pDREG_CREATE: 9 });
+  const center = engine.grid.coordinateToIndex(2, 1);
+  engine.runtime.reset(center);
+
+  assert.equal(engine.runtime.ew.move(3, Res), true);
+  assert.equal(engine.typeNameAt(2, 1), "RES");
+  assert.equal(engine.typeNameAt(2, 2), "DREG");
+  assert.equal(engine.readStateAt(2, 2, "pDREG_CREATE"), 9);
+});
+
+test("sand falls into empty space through the public behavior API", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 4 });
+  engine.paint(2, 1, Sand);
+  engine.runEventAt(2, 1);
+
+  assert.equal(engine.typeNameAt(2, 1), "EMPTY");
+  assert.equal(engine.typeNameAt(2, 2), "SAND");
+});
+
+test("classification queries use names and dynamic class bits", () => {
+  const engine = new Engine({ width: 3, height: 3, elements, seed: 1 });
+  engine.paint(1, 1, Sand);
+  const cell = engine.grid.coordinateToIndex(1, 1);
+  engine.runtime.reset(cell);
+
+  assert.equal(engine.runtime.self.is("SAND"), true);
+  assert.equal(engine.runtime.self.is("MOVABLE"), true);
+  engine.runtime.self.classifyAs("FLOATS");
+  assert.equal(engine.runtime.self.is("FLOATS"), true);
+  engine.runtime.self.declassify("FLOATS");
+  assert.equal(engine.runtime.self.is("FLOATS"), false);
+});
+
+test("active scheduling tracks active atoms through swaps and destruction", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 1 });
+  assert.equal(engine.grid.activeCount, 0);
+
+  engine.paint(2, 1, Sand);
+  assert.equal(engine.grid.activeCount, 1);
+
+  const center = engine.grid.coordinateToIndex(2, 1);
+  engine.runtime.reset(center);
+  engine.runtime.ew.swap(3);
+  assert.equal(engine.grid.activeCount, 1);
+  assert.equal(engine.grid.isActive(engine.grid.coordinateToIndex(2, 2)), true);
+  assert.equal(engine.grid.isActive(engine.grid.coordinateToIndex(2, 1)), false);
+
+  engine.runtime.reset(engine.grid.coordinateToIndex(2, 2));
+  engine.runtime.ew.destroy(0);
+  assert.equal(engine.grid.activeCount, 0);
+});
+
+
+test("dynamic regional active scheduling follows moving atoms and clears its worker-local list", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 4 });
+  engine.paint(2, 1, Sand);
+
+  const result = engine.stepRegionActiveDynamic(100, 0, 0, 5, 2);
+  assert.equal(result.probes, 1);
+  assert.equal(result.activeEvents, 1);
+  assert.equal(engine.typeNameAt(2, 1), "EMPTY");
+  assert.equal(engine.typeNameAt(2, 2), "SAND");
+  assert.equal(engine.grid.activeCount, 0);
+});
+
+test("dynamic regional active scheduling performs no probes when a region is dormant", () => {
+  const engine = new Engine({ width: 5, height: 5, elements, seed: 4 });
+  const result = engine.stepRegionActiveDynamic(100, 0, 0, 5, 5);
+  assert.deepEqual(result, { probes: 0, activeEvents: 0 });
+});
+
+test("disjoint block plans keep concurrent center regions conservatively separated", () => {
+  for (let epoch = 0; epoch < 25; epoch++) {
+    const plan = createDisjointBlockPlan(256, 128, epoch, 32, 4);
+    assert.equal(validateDisjointBlockPlan(plan), true);
+    assert.ok(plan.blocks.length > 0);
+  }
+});
+
+test("disjoint block phases use a full randomly shuffled lattice cycle", () => {
+  const first = createDisjointBlockPlan(256, 128, 0, 32, 4);
+  const xPhases = new Set();
+  const yPhases = new Set();
+  const pairs = new Set();
+  for (let epoch = 0; epoch < first.pitch * first.pitch; epoch++) {
+    const plan = createDisjointBlockPlan(256, 128, epoch, 32, 4);
+    xPhases.add(plan.offsetX);
+    yPhases.add(plan.offsetY);
+    pairs.add(`${plan.offsetX},${plan.offsetY}`);
+  }
+  assert.equal(xPhases.size, first.pitch);
+  assert.equal(yPhases.size, first.pitch);
+  assert.equal(pairs.size, first.pitch * first.pitch);
+});
+
+test("custom elements retain unrestricted imperative behavior over the typed event API", () => {
+  const Probe = defineElement({
+    name: "PROBE",
+    color: 0xffffff,
+    state: { energy: 3 },
+    behavior: (self, ew) => {
+      const energy = self.read("energy") ?? 0;
+      if (energy <= 1) {
+        ew.destroy(0);
+        return;
+      }
+      self.write("energy", energy - 1);
+      const target = ew.firstRandom(EW.ADJACENT4WAY, "EMPTY");
+      if (target >= 0) ew.mutate(target, Probe, { energy: energy - 1 });
+    },
+  });
+
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, Probe], seed: 2 });
+  engine.paint(2, 2, Probe);
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.readStateAt(2, 2, "energy"), 2);
+  assert.equal(engine.grid.activeCount > 1, true);
+});
+
+test("compiled programs execute through the same atomic mutation semantics", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, SandProgram], seed: 4 });
+  engine.paint(2, 1, SandProgram);
+  engine.runEventAt(2, 1);
+
+  assert.equal(engine.typeNameAt(2, 1), "EMPTY");
+  assert.equal(engine.typeNameAt(2, 2), "SAND_PROGRAM");
+});
+
+test("registry requires EMPTY as type zero", () => {
+  assert.throws(() => new Engine({ width: 1, height: 1, elements: [Sand], seed: 1 }), /EMPTY/);
+});
