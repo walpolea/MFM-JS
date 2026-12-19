@@ -1,6 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignTilesToWorkers, averageEventRate, boundaryLockIds, cornerLockId, createDisjointBlockPlan, createGridArrays, createTileGridLayout, createTileLocks, defineElement, DReg, Empty, Engine, EW, horizontalEdgeLockId, Res, Sand, SandProgram, validateDisjointBlockPlan, verticalEdgeLockId, WINDOW_OFFSETS } from "../dist/mfm-next.js";
+import {
+  assignTilesToWorkers,
+  averageEventRate,
+  boundaryLockIds,
+  chance,
+  cornerLockId,
+  createDisjointBlockPlan,
+  createGridArrays,
+  createTileGridLayout,
+  createTileLocks,
+  defineElement,
+  destroySelf,
+  DReg,
+  DRegProgram,
+  Empty,
+  Engine,
+  EW,
+  horizontalEdgeLockId,
+  ifSelfState,
+  mutateTarget,
+  Res,
+  Sand,
+  SandProgram,
+  selectRandom,
+  validateDisjointBlockPlan,
+  verticalEdgeLockId,
+  WaterProgram,
+  WINDOW_OFFSETS,
+  writeSelf,
+  writeTarget,
+} from "../dist/mfm-next.js";
 
 const elements = [Empty, Sand, Res, DReg];
 
@@ -219,6 +249,112 @@ test("tile interiors beyond the event-window guard require no locks", () => {
   assert.equal(boundaryLockIds(layout, tile, tile.x0 + 32, tile.y0 + 32, 4, ids), 0);
   const locks = createTileLocks(layout, true);
   assert.equal(locks.length, layout.lockCount);
+});
+
+
+function countType(engine, element) {
+  const type = engine.resolve(element);
+  let count = 0;
+  for (const cell of engine.grid.centers) if (engine.grid.arrays.types[cell] === type) count++;
+  return count;
+}
+
+
+test("compiled state arithmetic and comparisons support elementary decay rules", () => {
+  const Decaying = defineElement({
+    name: "DECAYING",
+    state: { energy: 3 },
+    program: [
+      ifSelfState("energy", "lte", 1, [destroySelf()]),
+      writeSelf("energy", -1, "add"),
+    ],
+  });
+  const engine = new Engine({ width: 3, height: 3, elements: [Empty, Decaying], seed: 1 });
+  engine.paint(1, 1, Decaying);
+
+  engine.runEventAt(1, 1);
+  assert.equal(engine.readStateAt(1, 1, "energy"), 2);
+  engine.runEventAt(1, 1);
+  assert.equal(engine.readStateAt(1, 1, "energy"), 1);
+  engine.runEventAt(1, 1);
+  assert.equal(engine.typeNameAt(1, 1), "EMPTY");
+});
+
+
+test("compiled target mutation and target state writes use the selected event-window site", () => {
+  const Battery = defineElement({
+    name: "BATTERY",
+    state: { charge: 0 },
+  });
+  const Charger = defineElement({
+    name: "CHARGER",
+    program: [selectRandom(EW.S, [writeTarget("charge", 5)])],
+  });
+  const Spawner = defineElement({
+    name: "SPAWNER",
+    program: [selectRandom(EW.S, [mutateTarget("RES")])],
+  });
+  const engine = new Engine({ width: 3, height: 3, elements: [Empty, Res, Battery, Charger, Spawner], seed: 1 });
+
+  engine.paint(1, 0, Charger);
+  engine.paint(1, 1, Battery);
+  engine.runEventAt(1, 0);
+  assert.equal(engine.readStateAt(1, 1, "charge"), 5);
+
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) engine.paint(x, y, Empty);
+  engine.paint(1, 0, Spawner);
+  engine.runEventAt(1, 0);
+  assert.equal(engine.typeNameAt(1, 1), "RES");
+});
+
+test("compiled water falls through the declarative program path", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, WaterProgram], seed: 4 });
+  engine.paint(2, 1, WaterProgram);
+  engine.runEventAt(2, 1);
+
+  assert.equal(engine.typeNameAt(2, 1), "EMPTY");
+  assert.equal(engine.typeNameAt(2, 2), "WATER_PROGRAM");
+});
+
+test("compiled DReg replication binds the selected target and preserves movement semantics", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, DRegProgram, Res], seed: 2 });
+  engine.paint(2, 2, DRegProgram, { pDREG_CREATE: 1, pRES_CREATE: 0, pDREG_DESTROY: 0, pANY_DESTROY: 0 });
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeNameAt(2, 2), "DREG_PROGRAM");
+  assert.equal(countType(engine, DRegProgram), 2);
+});
+
+test("compiled DReg resource creation moves DReg and leaves RES at the origin", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, DRegProgram, Res], seed: 2 });
+  engine.paint(2, 2, DRegProgram, { pDREG_CREATE: 0, pRES_CREATE: 1, pDREG_DESTROY: 0, pANY_DESTROY: 0 });
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeNameAt(2, 2), "RES");
+  assert.equal(countType(engine, DRegProgram), 1);
+  assert.equal(countType(engine, Res), 1);
+});
+
+test("compiled DReg destruction replaces the selected neighbor through move semantics", () => {
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, DRegProgram, Res], seed: 2 });
+  engine.paint(2, 2, DRegProgram, { pDREG_CREATE: 0, pRES_CREATE: 0, pDREG_DESTROY: 0, pANY_DESTROY: 1 });
+  engine.paint(1, 2, Res);
+  engine.paint(3, 2, Res);
+  engine.paint(2, 1, Res);
+  engine.paint(2, 3, Res);
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeNameAt(2, 2), "EMPTY");
+  assert.equal(countType(engine, DRegProgram), 1);
+  assert.equal(countType(engine, Res), 3);
+});
+
+test("state-driven program chances are validated against the owning element schema", () => {
+  const Bad = defineElement({
+    name: "BAD",
+    program: [chance({ selfState: "missing" }, [destroySelf()])],
+  });
+  assert.throws(() => new Engine({ width: 1, height: 1, elements: [Empty, Bad], seed: 1 }), /undeclared self state/);
 });
 
 test("custom elements retain unrestricted imperative behavior over the typed event API", () => {

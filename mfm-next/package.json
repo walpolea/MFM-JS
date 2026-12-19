@@ -24,7 +24,8 @@
     "bench:parallel": "npm run build && node scripts/parallel-benchmark.mjs",
     "dev": "vite",
     "bench:tile": "npm run build && node scripts/tile-benchmark.mjs",
-    "bench:tile:continuous": "npm run build && node scripts/tile-continuous-benchmark.mjs"
+    "bench:tile:continuous": "npm run build && node scripts/tile-continuous-benchmark.mjs",
+    "validate:statistical": "npm run build && node scripts/statistical-validation.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

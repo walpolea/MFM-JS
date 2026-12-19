@@ -1,4 +1,4 @@
-import type { ElementDefinition, ElementInput, ElementKernel, TypeQuery } from "../core/definition";
+import type { ElementDefinition, ElementInput, ElementKernel, StateSchemaInput, TypeQuery } from "../core/definition";
 import { copyCell, swapCells, writeType } from "../core/grid";
 import type { ElementRegistry } from "../core/registry";
 import type { RuntimeContext } from "../core/runtime";
@@ -29,7 +29,88 @@ export interface DestroySelfNode {
   readonly op: "destroy-self";
 }
 
-export type ProgramNode = SwapAnyNode | MoveAnyNode | IfSelfNode | DestroySelfNode;
+export type ChanceInput = number | { readonly selfState: string };
+
+export interface SelectRandomNode {
+  readonly op: "select-random";
+  readonly indexes: readonly number[];
+  readonly then: readonly ProgramNode[];
+  readonly query?: TypeQuery;
+}
+
+export interface IfTargetNode {
+  readonly op: "if-target";
+  readonly query: TypeQuery;
+  readonly then: readonly ProgramNode[];
+  readonly else?: readonly ProgramNode[];
+}
+
+export interface ChanceNode {
+  readonly op: "chance";
+  readonly oneIn: ChanceInput;
+  readonly then: readonly ProgramNode[];
+}
+
+export interface SwapTargetNode {
+  readonly op: "swap-target";
+}
+
+export interface MoveTargetNode {
+  readonly op: "move-target";
+  readonly leaving?: ElementInput;
+}
+
+export interface MutateTargetNode {
+  readonly op: "mutate-target";
+  readonly element: ElementInput;
+  readonly stateOverrides?: Record<string, number>;
+}
+
+export interface DestroyTargetNode {
+  readonly op: "destroy-target";
+}
+
+export type StateWriteMode = "set" | "add" | "subtract" | "multiply" | "divide";
+export type StateComparison = "eq" | "ne" | "lt" | "lte" | "gt" | "gte";
+
+export interface WriteSelfStateNode {
+  readonly op: "write-self-state";
+  readonly field: string;
+  readonly value: number;
+  readonly mode?: StateWriteMode;
+}
+
+export interface WriteTargetStateNode {
+  readonly op: "write-target-state";
+  readonly field: string;
+  readonly value: number;
+  readonly mode?: StateWriteMode;
+}
+
+export interface IfSelfStateNode {
+  readonly op: "if-self-state";
+  readonly field: string;
+  readonly comparison: StateComparison;
+  readonly value: number;
+  readonly then: readonly ProgramNode[];
+  readonly else?: readonly ProgramNode[];
+}
+
+export type ProgramNode =
+  | SwapAnyNode
+  | MoveAnyNode
+  | IfSelfNode
+  | DestroySelfNode
+  | SelectRandomNode
+  | IfTargetNode
+  | ChanceNode
+  | SwapTargetNode
+  | MoveTargetNode
+  | MutateTargetNode
+  | DestroyTargetNode
+  | WriteSelfStateNode
+  | WriteTargetStateNode
+  | IfSelfStateNode;
 export type ElementProgram = readonly ProgramNode[];
 
 export const swapAny = (indexes: readonly number[], query?: TypeQuery, chance: number = 1): SwapAnyNode => ({
@@ -56,8 +137,64 @@ export const ifSelf = (query: TypeQuery, then: readonly ProgramNode[], otherwise
 
 export const destroySelf = (): DestroySelfNode => ({ op: "destroy-self" });
 
-type CompiledNode = (runtime: RuntimeContext, cell: number) => boolean;
+export const selectRandom = (indexes: readonly number[], then: readonly ProgramNode[], query?: TypeQuery): SelectRandomNode => ({
+  op: "select-random",
+  indexes,
+  then,
+  query,
+});
+
+export const ifTarget = (query: TypeQuery, then: readonly ProgramNode[], otherwise: readonly ProgramNode[] = []): IfTargetNode => ({
+  op: "if-target",
+  query,
+  then,
+  else: otherwise,
+});
+
+export const chance = (oneIn: ChanceInput, then: readonly ProgramNode[]): ChanceNode => ({
+  op: "chance",
+  oneIn,
+  then,
+});
+
+export const swapTarget = (): SwapTargetNode => ({ op: "swap-target" });
+export const moveTarget = (leaving?: ElementInput): MoveTargetNode => ({ op: "move-target", leaving });
+export const mutateTarget = (element: ElementInput, stateOverrides?: Record<string, number>): MutateTargetNode => ({
+  op: "mutate-target",
+  element,
+  stateOverrides,
+});
+export const destroyTarget = (): DestroyTargetNode => ({ op: "destroy-target" });
+export const writeSelf = (field: string, value: number, mode: StateWriteMode = "set"): WriteSelfStateNode => ({
+  op: "write-self-state",
+  field,
+  value,
+  mode,
+});
+export const writeTarget = (field: string, value: number, mode: StateWriteMode = "set"): WriteTargetStateNode => ({
+  op: "write-target-state",
+  field,
+  value,
+  mode,
+});
+export const ifSelfState = (
+  field: string,
+  comparison: StateComparison,
+  value: number,
+  then: readonly ProgramNode[],
+  otherwise: readonly ProgramNode[] = []
+): IfSelfStateNode => ({
+  op: "if-self-state",
+  field,
+  comparison,
+  value,
+  then,
+  else: otherwise,
+});
+
+type CompiledNode = (runtime: RuntimeContext, cell: number, target: number) => boolean;
 type CompiledMatcher = (bits: number) => boolean;
+type CompiledChance = (runtime: RuntimeContext, cell: number) => number;
 
 function compileMatcher(registry: ElementRegistry, query: TypeQuery | undefined): CompiledMatcher {
   if (query === undefined) return () => true;
@@ -128,15 +265,64 @@ function chooseTarget(runtime: RuntimeContext, center: number, indexes: readonly
   return chosen;
 }
 
-function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramNode[]): CompiledNode[] {
+function stateSlot(schema: StateSchemaInput | undefined, field: string): number {
+  if (!schema || !(field in schema)) throw new Error(`Program chance references undeclared self state field: ${field}`);
+  return Object.keys(schema).indexOf(field);
+}
+
+function compileChance(input: ChanceInput, owner?: ElementDefinition): CompiledChance {
+  if (typeof input === "number") return () => input;
+  const slot = stateSlot(owner?.state, input.selfState);
+  return (runtime, cell) => runtime.grid.arrays.state[cell * runtime.grid.stateStride + slot];
+}
+
+function writeStateValue(runtime: RuntimeContext, cell: number, slot: number, value: number, mode: StateWriteMode = "set"): void {
+  const index = cell * runtime.grid.stateStride + slot;
+  const current = runtime.grid.arrays.state[index];
+  switch (mode) {
+    case "add":
+      runtime.grid.arrays.state[index] = current + value;
+      return;
+    case "subtract":
+      runtime.grid.arrays.state[index] = current - value;
+      return;
+    case "multiply":
+      runtime.grid.arrays.state[index] = current * value;
+      return;
+    case "divide":
+      runtime.grid.arrays.state[index] = current / value;
+      return;
+    default:
+      runtime.grid.arrays.state[index] = value;
+  }
+}
+
+function compareState(left: number, comparison: StateComparison, right: number): boolean {
+  switch (comparison) {
+    case "eq":
+      return left === right;
+    case "ne":
+      return left !== right;
+    case "lt":
+      return left < right;
+    case "lte":
+      return left <= right;
+    case "gt":
+      return left > right;
+    case "gte":
+      return left >= right;
+  }
+}
+
+function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramNode[], owner?: ElementDefinition): CompiledNode[] {
   return nodes.map((node): CompiledNode => {
     switch (node.op) {
       case "swap-any": {
         const matcher = compileMatcher(registry, node.query);
         const indexes = Int32Array.from(node.indexes);
-        const chance = node.chance ?? 1;
+        const chanceValue = node.chance ?? 1;
         return (runtime, cell) => {
-          if (chance !== 1 && !runtime.random.oneIn(chance)) return false;
+          if (chanceValue !== 1 && !runtime.random.oneIn(chanceValue)) return false;
           const targetIndex = chooseTarget(runtime, cell, indexes, matcher);
           if (targetIndex < 0) return false;
           const target = runtime.grid.windowCell(cell, targetIndex);
@@ -148,10 +334,10 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
       case "move-any": {
         const matcher = compileMatcher(registry, node.query);
         const indexes = Int32Array.from(node.indexes);
-        const chance = node.chance ?? 1;
+        const chanceValue = node.chance ?? 1;
         const leavingId = registry.resolveType(node.leaving);
         return (runtime, cell) => {
-          if (chance !== 1 && !runtime.random.oneIn(chance)) return false;
+          if (chanceValue !== 1 && !runtime.random.oneIn(chanceValue)) return false;
           const targetIndex = chooseTarget(runtime, cell, indexes, matcher);
           if (targetIndex < 0) return false;
           const target = runtime.grid.windowCell(cell, targetIndex);
@@ -163,11 +349,11 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
 
       case "if-self": {
         const matcher = compileMatcher(registry, node.query);
-        const thenNodes = compileProgramNodes(registry, node.then);
-        const elseNodes = compileProgramNodes(registry, node.else ?? []);
-        return (runtime, cell) => {
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
+        return (runtime, cell, target) => {
           const branch = matcher(runtime.grid.arrays.classBits[cell]) ? thenNodes : elseNodes;
-          return runCompiledNodes(branch, runtime, cell);
+          return runCompiledNodes(branch, runtime, cell, target);
         };
       }
 
@@ -177,20 +363,117 @@ function compileProgramNodes(registry: ElementRegistry, nodes: readonly ProgramN
           return true;
         };
       }
+
+      case "select-random": {
+        const matcher = compileMatcher(registry, node.query);
+        const indexes = Int32Array.from(node.indexes);
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        return (runtime, cell) => {
+          const targetIndex = chooseTarget(runtime, cell, indexes, matcher);
+          if (targetIndex < 0) return false;
+          const target = runtime.grid.windowCell(cell, targetIndex);
+          return runCompiledNodes(thenNodes, runtime, cell, target);
+        };
+      }
+
+      case "if-target": {
+        const matcher = compileMatcher(registry, node.query);
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
+        return (runtime, cell, target) => {
+          if (target < 0) return runCompiledNodes(elseNodes, runtime, cell, target);
+          const branch = matcher(runtime.grid.arrays.classBits[target]) ? thenNodes : elseNodes;
+          return runCompiledNodes(branch, runtime, cell, target);
+        };
+      }
+
+      case "chance": {
+        const compiledChance = compileChance(node.oneIn, owner);
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        return (runtime, cell, target) => {
+          if (!runtime.random.oneIn(compiledChance(runtime, cell))) return false;
+          return thenNodes.length ? runCompiledNodes(thenNodes, runtime, cell, target) : true;
+        };
+      }
+
+      case "swap-target": {
+        return (runtime, cell, target) => {
+          if (target < 0 || target === cell || !runtime.grid.isValidCell(target)) return false;
+          swapCells(runtime.grid, runtime.registry.elements, cell, target);
+          return true;
+        };
+      }
+
+      case "move-target": {
+        const leavingId = registry.resolveType(node.leaving);
+        return (runtime, cell, target) => {
+          if (target < 0 || target === cell || !runtime.grid.isValidCell(target)) return false;
+          copyCell(runtime.grid, runtime.registry.elements, cell, target);
+          writeType(runtime.grid, runtime.registry.elements, cell, leavingId);
+          return true;
+        };
+      }
+
+      case "mutate-target": {
+        const elementId = registry.resolveType(node.element);
+        return (runtime, _cell, target) => {
+          if (target < 0 || !runtime.grid.isValidCell(target)) return false;
+          writeType(runtime.grid, runtime.registry.elements, target, elementId, node.stateOverrides);
+          return true;
+        };
+      }
+
+      case "destroy-target": {
+        return (runtime, _cell, target) => {
+          if (target < 0 || !runtime.grid.isValidCell(target)) return false;
+          writeType(runtime.grid, runtime.registry.elements, target, runtime.registry.emptyId);
+          return true;
+        };
+      }
+
+      case "write-self-state": {
+        const slot = stateSlot(owner?.state, node.field);
+        return (runtime, cell) => {
+          writeStateValue(runtime, cell, slot, node.value, node.mode);
+          return true;
+        };
+      }
+
+      case "write-target-state": {
+        return (runtime, _cell, target) => {
+          if (target < 0 || !runtime.grid.isValidCell(target)) return false;
+          const type = runtime.grid.arrays.types[target];
+          const slot = runtime.registry.elements[type]?.stateSlots[node.field];
+          if (slot === undefined) return false;
+          writeStateValue(runtime, target, slot, node.value, node.mode);
+          return true;
+        };
+      }
+
+      case "if-self-state": {
+        const slot = stateSlot(owner?.state, node.field);
+        const thenNodes = compileProgramNodes(registry, node.then, owner);
+        const elseNodes = compileProgramNodes(registry, node.else ?? [], owner);
+        return (runtime, cell, target) => {
+          const value = runtime.grid.arrays.state[cell * runtime.grid.stateStride + slot];
+          const branch = compareState(value, node.comparison, node.value) ? thenNodes : elseNodes;
+          return runCompiledNodes(branch, runtime, cell, target);
+        };
+      }
     }
   });
 }
 
-function runCompiledNodes(nodes: readonly CompiledNode[], runtime: RuntimeContext, cell: number): boolean {
+function runCompiledNodes(nodes: readonly CompiledNode[], runtime: RuntimeContext, cell: number, target: number): boolean {
   for (let i = 0; i < nodes.length; i++) {
-    if (nodes[i](runtime, cell)) return true;
+    if (nodes[i](runtime, cell, target)) return true;
   }
   return false;
 }
 
-export function compileProgram(registry: ElementRegistry, program: ElementProgram): ElementKernel {
-  const nodes = compileProgramNodes(registry, program);
+export function compileProgram(registry: ElementRegistry, program: ElementProgram, owner?: ElementDefinition): ElementKernel {
+  const nodes = compileProgramNodes(registry, program, owner);
   return (runtime, cell) => {
-    runCompiledNodes(nodes, runtime, cell);
+    runCompiledNodes(nodes, runtime, cell, -1);
   };
 }

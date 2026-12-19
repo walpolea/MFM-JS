@@ -1,12 +1,13 @@
 import { performance } from "node:perf_hooks";
-import { averageEventRate, DReg, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water } from "../dist/mfm-next.js";
+import { averageEventRate, DReg, DRegProgram, Empty, Engine, Res, Sand, SandKernel, SandProgram, Water, WaterProgram } from "../dist/mfm-next.js";
 
 function mb(bytes) {
   return (bytes / 1024 / 1024).toFixed(1);
 }
 
 function elementsFor(element) {
-  return [Empty, element, Res, DReg, Water];
+  const elements = [Empty, element, Res, DReg, Water];
+  return elements.filter((candidate, index) => elements.findIndex((other) => other.name === candidate.name) === index);
 }
 
 function fillSparse(engine, element, every = 4) {
@@ -78,7 +79,10 @@ measureSimulation("high-level dense sand 256x128", Sand, fillDense);
 measureSimulation("program dense sand 256x128", SandProgram, fillDense);
 measureSimulation("kernel dense sand 256x128", SandKernel, fillDense);
 measureSimulation("high-level sparse dreg 256x128", DReg, (e, el) => fillSparse(e, el));
+measureSimulation("program sparse dreg 256x128", DRegProgram, (e, el) => fillSparse(e, el));
+measureSimulation("program sparse water 256x128", WaterProgram, (e, el) => fillSparse(e, el));
 
 measureProbeSimulation("probe-comparable sparse sand 256x128", Sand, (e, el) => fillSparse(e, el));
 measureProbeSimulation("probe-comparable sparse dreg 256x128", DReg, (e, el) => fillSparse(e, el));
+measureProbeSimulation("probe-comparable sparse compiled-dreg 256x128", DRegProgram, (e, el) => fillSparse(e, el));
 measureProbeSimulation("probe-comparable dense sand 256x128", Sand, fillDense);

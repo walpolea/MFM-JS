@@ -27,6 +27,7 @@
     "bench:next": "npm run bench --workspace mfm-next",
     "bench:next:parallel": "npm run bench:parallel --workspace mfm-next",
     "bench:next:tile": "npm run bench:tile --workspace mfm-next",
-    "bench:next:tile:continuous": "npm run bench:tile:continuous --workspace mfm-next"
+    "bench:next:tile:continuous": "npm run bench:tile:continuous --workspace mfm-next",
+    "validate:next:statistical": "npm run validate:statistical --workspace mfm-next"
   }
 }

@@ -46,11 +46,16 @@ export class ElementRegistry {
     this.kernels = [];
 
     definitions.forEach((definition, id) => {
+      const name = definition.name.toUpperCase();
+      if (this.idsByName.has(name)) throw new Error(`Duplicate element type name: ${name}`);
+      this.idsByName.set(name, id);
+      this.idsByDefinition.set(definition, id);
+    });
+
+    definitions.forEach((definition, id) => {
       const compiled = this.compile(definition, id);
       this.elements.push(compiled);
       this.kernels.push(compiled.kernel);
-      this.idsByName.set(compiled.name, id);
-      this.idsByDefinition.set(definition, id);
     });
   }
 
@@ -76,7 +81,7 @@ export class ElementRegistry {
     });
 
     const behavior = definition.behavior;
-    const compiledProgram = definition.program ? compileProgram(this, definition.program) : undefined;
+    const compiledProgram = definition.program ? compileProgram(this, definition.program, definition) : undefined;
     const kernel: ElementKernel =
       definition.kernel ??
       compiledProgram ??

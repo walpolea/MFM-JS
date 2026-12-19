@@ -8,6 +8,7 @@ A movable feast machine simulator built in JavaScript. This repository is an npm
 | --- | --- |
 | `mfm-js/` | The framework-agnostic MFM engine, built as a Vite library. Its Vite dev server also serves a small standalone demo. |
 | `mfmrocks/` | The Astro + Vue + Pixi site that showcases the engine, including the main simulator and MFM Lemmings. |
+| `mfm-next/` | The experimental typed-array/parallel next-generation engine; see `mfm-next/ROADMAP.md`. |
 
 ## Prerequisites
 
@@ -40,6 +41,12 @@ Run these from the repository root:
 | `npm run typecheck` | Run workspace type checks that are configured |
 | `npm test` | Build and run the engine smoke tests |
 | `npm run bench:engine` | Build and run the engine allocation/throughput benchmark |
+| `npm run dev:next` | Start the experimental mfm-next browser demo |
+| `npm run bench:next` | Build and run sequential mfm-next benchmarks |
+| `npm run bench:next:parallel` | Build and run disjoint-block parallel benchmarks |
+| `npm run bench:next:tile` | Build and run batch tile-ownership benchmarks |
+| `npm run bench:next:tile:continuous` | Build and run continuous-tile benchmarks |
+| `npm run validate:next:statistical` | Compare sequential and continuous-tile diffusion statistics |
 | `npm run preview` | Preview the built mfmrocks site |
 
 The idea here is not to port MFM to JavaScript, but instead simulate it enough and provide an environment that is easy to quickly get hands-on with robust-first programming.

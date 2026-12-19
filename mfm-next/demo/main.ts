@@ -1,4 +1,4 @@
-import { averageEventRate, BrowserParallelEngine, BrowserTileParallelEngine, DEFAULT_PARALLEL_ELEMENTS, DReg, Empty, Engine, Res, SandProgram, Water } from "../src/main";
+import { averageEventRate, BrowserParallelEngine, BrowserTileParallelEngine, DEFAULT_PARALLEL_ELEMENTS, DRegProgram, Empty, Engine, Res, SandProgram, WaterProgram } from "../src/main";
 import type { ElementDefinition } from "../src/main";
 
 const width = 512;
@@ -55,8 +55,8 @@ function resetScene(): void {
   }
 
   paintRect(SandProgram, 170, 10, 340, 78, 0.72);
-  paintRect(Water, 35, 188, 205, 246, 0.68);
-  paintRect(DReg, 350, 40, 480, 150, 0.09);
+  paintRect(WaterProgram, 35, 188, 205, 246, 0.68);
+  paintRect(DRegProgram, 350, 40, 480, 150, 0.09);
   paintRect(Res, 246, 150, 266, 246);
 }
 
@@ -97,8 +97,8 @@ isolationNode.textContent = crossOriginIsolated
 let selected: ElementDefinition = SandProgram;
 const paletteEntries = [
   ["sand", SandProgram],
-  ["water", Water],
-  ["dreg", DReg],
+  ["water", WaterProgram],
+  ["dreg", DRegProgram],
   ["res", Res],
   ["empty", Empty],
 ] as const;

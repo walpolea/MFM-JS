@@ -1,0 +1,242 @@
+# mfm-next roadmap
+
+`mfm-next` is the experimental data-oriented successor to `mfm-js`. Its goal is not merely to make the existing simulator faster; it is to preserve the bottom-up, event-window-centered MFM programming model while giving common element physics a compiled, parallel execution substrate.
+
+The central design principle is:
+
+> Unrestricted enough to discover new physics, restricted enough to compile the common cases into extremely fast parallel execution.
+
+## Current implementation baseline
+
+Already implemented:
+
+- continuous persistent-tile worker scheduling with boundary locking
+- global and per-tile AER measurement in the browser demo
+- sequential, disjoint-block, batch-tile, and continuous-tile benchmark entry points
+- a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
+- a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, and state comparisons
+- compiled declarative Water and DReg implementations used by the browser demo
+
+Initial validation finding: work-conserving tile execution can produce substantially uneven tile probe totals when tile workloads differ. In Res diffusion this reduces measured spread relative to uniform sequential probing even though directional center-of-mass bias remains small. This is not necessarily a locking failure; it is evidence that workload-dependent local time dilation is a first-order semantic design issue that the scheduler must either accept, correct, or expose explicitly.
+
+## North-star architecture
+
+```text
+JavaScript/TypeScript element authoring
+                  |
+                  v
+      declarative physics rule IR
+          |               |
+          v               v
+ generated CPU kernels    future WASM/WGSL
+          |               |
+          v               v
+ typed-array grid + parallel tile workers
+                  |
+                  v
+        renderers and tools
+```
+
+There will remain three execution tiers:
+
+1. **Declarative compiled physics** — portable, fast, parallelizable, and eventually GPU/WASM-capable.
+2. **Imperative JavaScript physics** — unrestricted experimentation and prototyping.
+3. **Expert kernels** — hand-written numeric code for maximum control and performance.
+
+The desired authoring path is to prototype freely, then lower hot or well-understood behavior into declarative rules without abandoning the same conceptual event-window model.
+
+## Milestone A: stabilize the execution contract
+
+Before this becomes the stable engine, define and test the exact semantics it guarantees.
+
+### Semantic contract
+
+- Every center-site selection is an atomic event.
+- Event windows have radius 4 and fixed 41-site geometry.
+- Operations inside one event are synchronous and immediately visible within that event.
+- Concurrent events never overlap unless serialized by the scheduler.
+- Sequential compatibility mode remains available for debugging, replay, and statistical comparison.
+- Continuous persistent-tile scheduling is the scalable bottom-up execution mode.
+- Empty/dormant-site skipping must either be semantically invisible or explicitly exposed as an acceleration mode.
+
+### Validation harness
+
+Build repeatable statistical comparisons between sequential execution and parallel tile execution. Initial scenarios:
+
+- Res/random-walk diffusion, useful for detecting directional bias
+- sand-pile evolution, useful for detecting lattice artifacts and drift
+- type and state conservation
+- center-of-mass displacement and spatial variance
+- AER mean and tile-to-tile variance
+- lock-contention metrics
+
+These tests should detect strong semantic divergence without requiring bit-identical stochastic trajectories.
+
+### Measurement discipline
+
+Track three distinct metrics:
+
+- **center selections/probes per second** — raw site-pick throughput
+- **active events per second** — useful non-dormant behavior executions
+- **AER** — average center selections per site per second
+
+AER is essential because MFM scalability is about maintaining a per-site event rate as the machine grows. Benchmarks should report grid size, worker count, workload composition, and tile-level AER range rather than only aggregate events/second.
+
+### Open scheduler question
+
+Continuous tile execution is currently work-conserving: busy or expensive tiles advance more slowly than simple or empty tiles. We need to decide whether tile-level AER uniformity is merely measured or is a semantic requirement.
+
+Candidate policies:
+
+1. **Fixed-rate tiles** — more hardware-like, but can waste CPU.
+2. **Work-conserving tiles** — current behavior; maximum utilization, but local time dilation.
+3. **Dynamic work stealing/ownership migration** — best long-term compromise, but the hardest to implement safely.
+
+The current plan is to measure first and pursue dynamic balancing only after the correctness harness exists.
+
+## Milestone B: declarative physics rules v0
+
+The existing `program` tier proves that restricted rules can compile into fast kernels, but it is currently too low-level. Numeric event-window indexes and limited actions make it unsuitable as the main authoring experience.
+
+### Core vocabulary
+
+The declarative rule IR should grow around:
+
+```text
+state       typed numeric fields
+sensing     spatial, element, classification, and state queries
+conditions  probabilities, comparisons, and counts
+actions     swap, move, mutate, write, and destroy
+```
+
+Required capabilities include:
+
+- named direction sets rather than raw numeric indexes
+- exact-element and classification queries
+- random target selection with target binding
+- conditional target/self rules
+- static and state-driven probabilities
+- neighbor counting
+- state reads, writes, increments, and comparisons
+- move/swap/mutate/destroy operations
+- ordered rule chains with fallthrough semantics
+
+### Reference ports
+
+The first validation target is to express the standard elements declaratively:
+
+- Sand
+- Water
+- Res
+- DReg
+
+DReg is especially important because it requires random target binding, state-driven probabilities, mutation/movement, and branching. If DReg can be represented cleanly, many reaction/diffusion systems become representable.
+
+Compiled declarative implementations should be compared against high-level behavior implementations for both statistical behavior and throughput.
+
+## Milestone C: higher-level physics combinators
+
+Once the low-level rule IR is expressive, build a friendlier physics vocabulary on top of it.
+
+The goal is not to hard-code privileged physics into the engine. High-level operators should compile into the same user-visible rule IR.
+
+Possible examples:
+
+```ts
+fall.into(EMPTY);
+fall.diagonallyInto(EMPTY);
+displace(WATER).downhill();
+diffuse.into(EMPTY);
+react.with(FIRE).chance(0.2).become(FIRE);
+emit(SMOKE).into(randomAdjacent(EMPTY));
+```
+
+More explicit rule syntax should remain available:
+
+```ts
+when(target(DOWN).is(EMPTY)).swap();
+when(targetAny(DOWN_DIAGONALS).is(EMPTY)).swapRandom();
+when(neighborCount("WOOD", 2), chance(0.05)).spawn(EMBER);
+when(state("charge").above(10)).write("charge", 0);
+```
+
+This layer should invite experimentation without hiding the underlying event-window concepts.
+
+## Milestone D: element-authoring workbench
+
+The browser demo should evolve into an element studio:
+
+- load user element modules without rebuilding the engine
+- hot-reload element definitions
+- automatically add exported elements to the painting palette
+- surface compiler/runtime errors in the page
+- show whether each element compiled to fast rules or fallback JavaScript
+- inspect atom type, state, age, and classifications
+- visualize the 41-site event window around a selected cell
+- pause and single-step simulation events
+- overlay per-tile AER and scheduling imbalance
+
+The target experience is:
+
+> Write a small rule table, refresh or hot-reload, paint the new element, and immediately see a novel bottom-up physics behavior emerge.
+
+## Milestone E: standard elements as user-level examples
+
+The standard library should be written using the same public authoring capabilities available to users. Useful reference elements include:
+
+- sand, water, gas, oil
+- fire, smoke, wood, acid
+- membranes and barriers
+- diffusion/resource fields
+- wires, signals, conductors
+- simple metabolic or agent-like systems
+
+If engine maintainers need privileged capabilities to write these elements, the public authoring model is incomplete.
+
+## Milestone F: performance backends
+
+After the rule IR stabilizes, optimize in this order:
+
+1. **Generated CPU kernels**
+   - inline rule execution
+   - specialized exact-type matchers
+   - numeric state slots instead of string lookup
+   - constant folding and branch reduction
+2. **Scheduler optimization**
+   - reduce boundary-lock convoying
+   - measure ownership imbalance through tile AER
+   - investigate work stealing or ownership migration
+3. **Rendering**
+   - dirty rectangles or GPU texture upload
+   - avoid full-canvas copies when little changed
+4. **WASM**
+   - predictable numeric CPU execution once the IR is stable
+5. **WebGPU**
+   - synchronous or conflict-resolved execution for simple massively parallel local rules
+   - hybrid CPU/GPU scheduling for complex agents
+
+Do not start with WebGPU. GPU execution needs a stable declarative IR and a deliberate conflict-resolution model.
+
+## Stable-v0 target shape
+
+A credible first stable version of `mfm-next` contains:
+
+```text
+core
+  typed-array grid/runtime
+  sequential compatibility mode
+  continuous persistent-tile scheduler
+  statistical correctness harness
+
+rules
+  declarative physics compiler
+  unrestricted JavaScript fallback
+  user-level standard elements
+
+studio
+  browser simulation demo
+  live custom elements
+  inspection/replay/benchmark visualization
+```
+
+Performance targets should be stated as workload-specific AER and useful active-event rates, not merely aggregate events/second.

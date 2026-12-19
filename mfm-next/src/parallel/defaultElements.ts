@@ -1,3 +1,3 @@
-import { DReg, Empty, Res, SandProgram, Water } from "../elements/core";
+import { DRegProgram, Empty, Res, SandProgram, WaterProgram } from "../elements/core";
 
-export const DEFAULT_PARALLEL_ELEMENTS = [Empty, SandProgram, Res, DReg, Water] as const;
+export const DEFAULT_PARALLEL_ELEMENTS = [Empty, SandProgram, Res, DRegProgram, WaterProgram] as const;
