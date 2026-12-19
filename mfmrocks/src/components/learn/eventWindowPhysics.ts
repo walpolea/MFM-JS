@@ -87,6 +87,7 @@ export class Seeker extends Element {
     // 1. Check Layer 1 for an adjacent BEACON: if reached, emit a SPARK into an adjacent EMPTY cell.
     const adjacentBeacons = ew.filterByType(EventWindow.LAYER1, "BEACON");
     if (adjacentBeacons.length > 0) {
+      this.wr("slideDir", null);
       const emptyAdjacent = ew.filter(EventWindow.LAYER1, "EMPTY", true);
       if (emptyAdjacent.length > 0) {
         ew.mutate(emptyAdjacent[0], Spark.CREATE);
@@ -114,30 +115,49 @@ export class Seeker extends Element {
       }
 
       const targetOffset = EventWindow.WINDOW_OFFSETS[bestBeaconIndex];
-      let bestMoves: EWIndex[] = [];
-      let bestMoveDist = Infinity;
+      const primaryX: EWIndex | null = targetOffset.x > 0 ? 4 : targetOffset.x < 0 ? 1 : null;
+      const primaryY: EWIndex | null = targetOffset.y > 0 ? 3 : targetOffset.y < 0 ? 2 : null;
+      const savedSlide = this.rd("slideDir") as EWIndex | null;
 
-      for (const moveIdx of emptyNeighbors) {
-        const moveOffset = EventWindow.WINDOW_OFFSETS[moveIdx];
-        const dist = Math.abs(targetOffset.x - moveOffset.x) + Math.abs(targetOffset.y - moveOffset.y);
-        if (dist < bestMoveDist) {
-          bestMoveDist = dist;
-          bestMoves = [moveIdx];
-        } else if (dist === bestMoveDist) {
-          bestMoves.push(moveIdx);
+      // If currently sliding around a barrier, keep sliding until the blocked axis toward BEACON opens up.
+      if (savedSlide && emptyNeighbors.includes(savedSlide)) {
+        const blockedAxis = savedSlide === 2 || savedSlide === 3 ? primaryX : primaryY;
+        if (blockedAxis !== null && !emptyNeighbors.includes(blockedAxis)) {
+          ew.swap(savedSlide);
+          return;
         }
       }
 
-      if (bestMoves.length > 0) {
-        const chosen = ew.random(bestMoves);
+      const improvingMoves = emptyNeighbors.filter((moveIdx) => {
+        const moveOffset = EventWindow.WINDOW_OFFSETS[moveIdx];
+        const dist = Math.abs(targetOffset.x - moveOffset.x) + Math.abs(targetOffset.y - moveOffset.y);
+        return dist < bestBeaconDist;
+      });
+
+      if (improvingMoves.length > 0) {
+        this.wr("slideDir", null);
+        const chosen = ew.random(improvingMoves);
         if (chosen !== undefined) {
           ew.swap(chosen);
           return;
         }
       }
+
+      // Direct path is blocked (e.g. by a BARRIER): slide perpendicularly to route around it.
+      const perpCandidates: EWIndex[] = (Math.abs(targetOffset.x) >= Math.abs(targetOffset.y) ? [2, 3] : [1, 4]).filter(
+        (idx) => emptyNeighbors.includes(idx as EWIndex)
+      ) as EWIndex[];
+
+      const slideMove = perpCandidates.length > 0 ? ew.random(perpCandidates) : ew.random(emptyNeighbors);
+      if (slideMove !== undefined) {
+        this.wr("slideDir", slideMove);
+        ew.swap(slideMove);
+        return;
+      }
     }
 
     // 3. No BEACON within Manhattan distance 4: wander randomly to an adjacent EMPTY cell.
+    this.wr("slideDir", null);
     const wander = ew.random(emptyNeighbors);
     if (wander !== undefined) {
       ew.swap(wander);
@@ -234,11 +254,9 @@ export const EVENT_WINDOW_SCENARIOS: LessonScenario[] = [
       atoms: [
         { x: 4, y: 5, type: "SEEKER" },
         { x: 7, y: 5, type: "BEACON" },
-        { x: 6, y: 3, type: "BARRIER" },
         { x: 6, y: 4, type: "BARRIER" },
         { x: 6, y: 5, type: "BARRIER" },
         { x: 6, y: 6, type: "BARRIER" },
-        { x: 6, y: 7, type: "BARRIER" },
       ],
     },
   },
