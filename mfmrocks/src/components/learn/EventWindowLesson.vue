@@ -22,6 +22,9 @@
           <canvas
             ref="canvasEl"
             class="lesson-canvas"
+            tabindex="0"
+            role="application"
+            aria-label="EventWindow simulation grid. Use arrow keys to select a cell, and Enter or Space to step or paint it."
             :width="canvasPixelWidth"
             :height="canvasPixelHeight"
             :style="{ width: `${canvasCssWidth}px`, height: `${canvasCssHeight}px` }"
@@ -30,6 +33,7 @@
             @pointerup="pointerDown = false"
             @pointerleave="pointerDown = false"
             @dblclick="handleDoubleClick"
+            @keydown="handleCanvasKeydown"
           ></canvas>
         </div>
 
@@ -434,6 +438,47 @@ const handleDoubleClick = (e: MouseEvent) => {
   stepSelected();
 };
 
+const handleCanvasKeydown = (e: KeyboardEvent) => {
+  if (!controller) return;
+  const current = inspectedCoord.value ?? { x: 0, y: 0 };
+  let dx = 0;
+  let dy = 0;
+
+  switch (e.key) {
+    case "ArrowLeft":
+      dx = -1;
+      break;
+    case "ArrowRight":
+      dx = 1;
+      break;
+    case "ArrowUp":
+      dy = -1;
+      break;
+    case "ArrowDown":
+      dy = 1;
+      break;
+    case "Enter":
+    case " ":
+      e.preventDefault();
+      if (interactionMode.value === "paint") {
+        paintAt(current);
+      } else {
+        inspectedCoord.value = { ...current };
+        stepSelected();
+      }
+      return;
+    default:
+      return;
+  }
+
+  e.preventDefault();
+  const nextX = Math.max(0, Math.min(controller.tile.width - 1, current.x + dx));
+  const nextY = Math.max(0, Math.min(controller.tile.height - 1, current.y + dy));
+  inspectedCoord.value = { x: nextX, y: nextY };
+  refreshInspection();
+  draw();
+};
+
 const LAYER_FILLS: Record<number, string> = {
   1: "rgba(34, 211, 238, 0.24)",
   2: "rgba(56, 189, 248, 0.16)",
@@ -689,6 +734,11 @@ onBeforeUnmount(() => {
   cursor: pointer;
   touch-action: none;
   border-radius: 4px;
+
+  &:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 3px;
+  }
 }
 
 .controls-bar {
