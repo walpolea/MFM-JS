@@ -1,0 +1,396 @@
+# mfm-next element authoring API
+
+`mfm-next` keeps the MFM authoring model—small local rules reading and mutating a radius-4 event window—while storing atoms in typed arrays and compiling common rule shapes into fast numeric kernels.
+
+There are three ways to implement an element:
+
+| Tier | Use when | Execution |
+| --- | --- | --- |
+| `program` | Most local physics: movement, reactions, probabilities, state, neighbor counts | Compiled declarative rules; preferred fast path |
+| `behavior` | Prototyping or logic not yet expressible declaratively | unrestricted JavaScript, slower fallback |
+| `kernel` | Expert hand-optimized implementations | direct numeric runtime access |
+
+The intended workflow is to prototype freely, then lower stable hot-path behavior into `program` rules.
+
+## Defining elements
+
+```ts
+import { defineElement, EW, targetAny } from "mfm-next";
+
+export const Fizz = defineElement({
+  name: "FIZZ",
+  color: 0x20e0ff,
+  classes: ["FIZZ", "GAS"],
+  state: {
+    energy: 3,
+  },
+  program: [
+    targetAny(EW.ADJACENT4WAY).is("EMPTY").swap(),
+  ],
+});
+```
+
+Fields:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required unique type name. Registration is uppercase-insensitive. |
+| `symbol` | Optional short display symbol. |
+| `color` | RGB number used by renderers. |
+| `classes` | Classification tags shared by atoms of this type. |
+| `state` | Named numeric state fields and defaults. |
+| `program` | Ordered declarative rules. |
+| `behavior` | Imperative JavaScript behavior fallback. |
+| `kernel` | Expert numeric kernel. |
+| `dormant` | Explicitly override automatic dormancy detection. |
+
+Every element type automatically receives a classification bit with its own type name. Additional entries in `classes` are OR-ed into the initial classification bits.
+
+## Registering elements and browser modules
+
+A browser element module exports an `elements` array. `EMPTY` must be type id zero:
+
+```ts
+import { Empty } from "../src/main";
+
+export const elements = [Empty, Fizz, Absorber];
+```
+
+Load it in the demo with:
+
+```text
+http://127.0.0.1:5174/?elements=/demo/custom-elements.ts
+```
+
+The module is loaded independently in the main thread and every worker. Therefore:
+
+- all workers must receive the same module URL;
+- element order must be stable;
+- definitions do not need object identity across worker boundaries;
+- registration order determines numeric type ids.
+
+A module may export an optional scene setup:
+
+```ts
+export function setup(engine, { width, height, paintRect }) {
+  paintRect(Fizz, 20, 20, width - 20, height - 20, 0.15);
+}
+```
+
+See `demo/custom-elements.ts` for a working example.
+
+### In-browser element studio
+
+The demo includes a first authoring loop. Open:
+
+```text
+http://127.0.0.1:5174/?elements=studio
+```
+
+or choose **Element studio** in the demo, edit the source, then choose **Apply & reload**. The edited module is stored in browser `localStorage`, compiled as a JavaScript blob module, and loaded independently by the main thread and workers. Compilation errors remain visible in the page while the source stays editable.
+
+Studio modules must be plain browser JavaScript rather than TypeScript. Import the authoring API with:
+
+```js
+import { defineElement, Empty, EW, targetAny } from "/src/main.ts";
+```
+
+The studio rewrites that root-relative import to the current dev-server origin so it also resolves inside worker-created blob modules. Applying a module currently reloads the page and recreates the scene; it is not yet state-preserving hot reload.
+
+Shift-click the canvas to inspect a cell. The inspector shows the element implementation tier (`compiled program`, JavaScript `behavior`, `kernel`, or dormant/data), state fields, age, classifications, and a text diagram of the surrounding radius-4 event-window shape.
+
+## Event-window coordinates
+
+An event is centered on one site. The event window contains 41 sites in a radius-4 diamond. Index zero is the center:
+
+```text
+  .   .   .   .  38   .   .   .   .
+  .   .   .  31  22  33   .   .   .
+  .   .  25  15  10  17  27   .   .
+  .  29  13   5   2   7  19  35   .
+ 37  21   9   1   0   4  12  24  40
+  .  30  14   6   3   8  20  36   .
+  .   .  26  16  11  18  28   .   .
+  .   .   .  32  23  34   .   .   .
+  .   .   .   .  39   .   .   .   .
+```
+
+Prefer named `EW` sets over raw indexes:
+
+| Constant | Indexes/meaning |
+| --- | --- |
+| `EW.N`, `EW.S`, `EW.W`, `EW.E` | immediate cardinal directions |
+| `EW.NW`, `EW.SW`, `EW.NE`, `EW.SE` | immediate diagonals |
+| `EW.ADJACENT4WAY` | immediate cardinal neighbors |
+| `EW.ADJACENT8WAY` | immediate cardinal and diagonal neighbors |
+| `EW.HORIZONTAL` | immediate west/east |
+| `EW.N_DIAGONALS`, `EW.S_DIAGONALS` | upper/lower diagonal pairs |
+| `EW.N_TRIAD`, `EW.S_TRIAD` | cardinal plus diagonals toward north/south |
+| `EW.LAYER1` … `EW.LAYER4` | Manhattan-distance layers |
+| `EW.N_QUADRANT` etc. | directional quadrant sets |
+| `EW.ALLADJACENT` | every event-window site except the origin |
+
+## Query semantics
+
+Rules and imperative event-window methods accept a `TypeQuery`.
+
+- A **string** is a classification query:
+
+```ts
+targetAny(EW.S).is("WATER")
+```
+
+- An **element definition** is an exact-type query:
+
+```ts
+targetAny(EW.S).is(WaterProgram)
+```
+
+- A **number** is an exact numeric type id.
+- An **array** is an OR query:
+
+```ts
+targetAny(EW.S).is(["WATER", "EMPTY"])
+```
+
+Because every type automatically receives a classification named after itself, strings often appear to match exact types. Use element definitions when exact identity matters, especially when another element may intentionally share a classification.
+
+## Program rule ordering
+
+A `program` is an ordered rule chain with fallthrough semantics. Each rule is tried in order. Once one returns success, later rules do not run during that event.
+
+This is ideal for movement priority:
+
+```ts
+program: [
+  targetAny(EW.S).is("EMPTY").swap(),
+  targetAny(EW.S_DIAGONALS).is("EMPTY").swap(),
+]
+```
+
+It is not ideal for independent effects. For example, a state write normally succeeds and would prevent a later movement rule from running. Use `sequence` when multiple independent actions must all execute:
+
+```ts
+sequence([
+  targetAny(EW.ADJACENT8WAY).is(Fizz).mutate(Res),
+  writeSelf("flashes", 1, "add"),
+])
+```
+
+`sequence` executes every step and succeeds if any step succeeded.
+
+## Fluent target rules
+
+`target(index)` targets one event-window index. `targetAny(indexes)` uniformly chooses one valid candidate from a set. `.is(query)` filters candidates before selection.
+
+Actions:
+
+```ts
+targetAny(EW.S).is("EMPTY").swap();
+targetAny(EW.S).is("EMPTY").move();
+targetAny(EW.S).is("EMPTY").mutate(Fizz);
+targetAny(EW.ADJACENT4WAY).is(Fizz).destroy();
+targetAny(EW.ADJACENT4WAY).is(Fizz).write("energy", 1, "add");
+```
+
+Probabilities use the MFM `oneIn` convention: `chance(4)` means a 1-in-4 probability, not 4% or probability 4.
+
+```ts
+targetAny(EW.HORIZONTAL)
+  .is("EMPTY")
+  .chance(2)
+  .swap();
+```
+
+A probability can come from the acting atom's state. The state value is the denominator:
+
+```ts
+targetAny(EW.ADJACENT4WAY)
+  .is("EMPTY")
+  .chance({ selfState: "pReplicate" })
+  .move();
+```
+
+`.then(actions)` is the escape hatch for target-bound low-level actions:
+
+```ts
+targetAny(EW.ADJACENT4WAY)
+  .is("EMPTY")
+  .then([
+    // actions compiled against the selected target
+  ]);
+```
+
+Within a target binding, actions such as `swapTarget()` and `moveTarget()` refer to the selected site rather than reselecting a neighbor.
+
+## Movement semantics
+
+The core actions are distinct:
+
+- `swap` exchanges self and target, including state.
+- `move` copies self into target, then writes the `leaving` element—or `EMPTY` by default—at the origin.
+- `mutate` replaces the target element in place; self does not move.
+- `destroy` writes `EMPTY` at the target.
+
+DReg replication therefore uses `move`: the target receives a copy while the origin may become another element or empty.
+
+## State
+
+Declare state fields on the element:
+
+```ts
+state: {
+  energy: 3,
+  charge: u32(0),
+  temperature: f32(20),
+}
+```
+
+Numeric defaults are accepted. Explicit scalar helpers are available: `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `f32`, and `f64`.
+
+State operations in declarative programs:
+
+```ts
+writeSelf("energy", 1);              // set
+writeSelf("energy", 1, "add");
+writeSelf("energy", 1, "subtract");
+writeSelf("energy", 2, "multiply");
+writeSelf("energy", 2, "divide");
+
+writeTarget("charge", 5);
+writeTarget("charge", 1, "add");
+```
+
+Conditional state comparisons:
+
+```ts
+ifSelfState("energy", "lte", 1, [destroySelf()]);
+```
+
+Comparisons are `eq`, `ne`, `lt`, `lte`, `gt`, and `gte`.
+
+## Neighbor counting
+
+`neighborCount` compiles spatial counting conditions:
+
+```ts
+neighborCount(EW.ADJACENT8WAY, Fizz).gte(3, [
+  targetAny(EW.ADJACENT8WAY).is(Fizz).mutate(Res),
+]);
+```
+
+Available comparisons mirror state comparisons:
+
+```ts
+.eq(value, then, otherwise?)
+.ne(value, then, otherwise?)
+.lt(value, then, otherwise?)
+.lte(value, then, otherwise?)
+.gt(value, then, otherwise?)
+.gte(value, then, otherwise?)
+```
+
+The query is optional. Omitting it counts all valid event-window sites in the index set.
+
+## Low-level program nodes
+
+The fluent helpers compile to ordinary program nodes. They can be composed directly when branch structure is clearer:
+
+```ts
+selectRandom(EW.ADJACENT4WAY, [
+  ifTarget(
+    "EMPTY",
+    [
+      chance({ selfState: "pDREG_CREATE" }, [moveTarget("DREG_PROGRAM")]),
+      chance({ selfState: "pRES_CREATE" }, [moveTarget("RES")]),
+      swapTarget(),
+    ],
+    [
+      ifTarget("DREG", [chance({ selfState: "pDREG_DESTROY" }, [moveTarget()])]),
+      chance({ selfState: "pANY_DESTROY" }, [moveTarget()]),
+    ]
+  ),
+]);
+```
+
+Important low-level constructors include:
+
+- `selectRandom(indexes, rules, query?)`
+- `ifTarget(query, then, otherwise?)`
+- `ifSelf(query, then, otherwise?)`
+- `ifSelfState(field, comparison, value, then, otherwise?)`
+- `chance(oneIn, rules)`
+- `swapAny(indexes, query?, chance?)`
+- `moveAny(indexes, query?, leaving?, chance?)`
+- `swapTarget()`, `moveTarget(leaving?)`, `mutateTarget(element, state?)`, `destroyTarget()`
+- `writeSelf(...)`, `writeTarget(...)`
+- `neighborCount(...)`
+- `sequence(...)`
+
+Use `selectRandom` when several branches must act on the same randomly selected neighbor. Separate `targetAny` rules each perform a new selection.
+
+## Imperative behavior fallback
+
+For logic not yet represented declaratively, use `behavior`:
+
+```ts
+export const Probe = defineElement({
+  name: "PROBE",
+  state: { energy: 3 },
+  behavior: (self, ew) => {
+    const energy = self.read("energy") ?? 0;
+    if (energy <= 1) {
+      ew.destroy(0);
+      return;
+    }
+
+    self.write("energy", energy - 1);
+    const target = ew.firstRandom(EW.ADJACENT4WAY, "EMPTY");
+    if (target >= 0) ew.mutate(target, Probe, { energy: energy - 1 });
+  },
+});
+```
+
+Useful event-window methods include:
+
+- `ew.exists(index)`, `ew.type(index)`, `ew.typeName(index)`
+- `ew.is(index, query)`, `ew.any(indexes, query)`, `ew.all(indexes, query)`
+- `ew.count(indexes, query?)`
+- `ew.firstRandom(indexes, query?)`
+- `ew.filter(indexes, query?, oneRandom?)`
+- `ew.read(index, field)`, `ew.write(index, field, value)`
+- `ew.swap(target, origin?)`
+- `ew.move(target, leaving?, origin?, leavingState?)`
+- `ew.mutate(target, element, state?)`
+- `ew.destroy(target?)`
+- `ew.random`
+
+Useful self methods include:
+
+- `self.read(field)`, `self.write(field, value)`
+- `self.is(query)`
+- `self.classifyAs(name)`, `self.declassify(name)`
+- `self.age`
+
+Imperative behavior is fully expressive but cannot yet be compiled to the fastest backends. Prefer declarative rules for common high-frequency physics.
+
+## Testing and validation
+
+Useful commands from the repository root:
+
+```bash
+npm run typecheck
+npm test
+npm run validate:next:statistical
+npm run bench:next
+```
+
+For a small deterministic test, construct an `Engine`, paint atoms, invoke `runEventAt`, and inspect `typeAt`, `typeNameAt`, or `readStateAt`. Use `engine.registry.classificationNamesForBits(bits)` when a test or tool needs to decode atom classification bits. The tests in `mfm-next/test/core.test.mjs` contain compact examples.
+
+## Current limitations
+
+- Branch-heavy fluent authoring is still primitive; complex interactions use low-level nodes.
+- The studio apply/reload loop currently reloads the page and recreates the scene; state-preserving hot reload and file synchronization are not implemented yet.
+- Declarative programs do not yet expose every imperative capability.
+- State storage currently uses a fixed per-site stride; unusually large schemas require engine configuration.
+- GPU/WASM backends are planned after the rule IR stabilizes.

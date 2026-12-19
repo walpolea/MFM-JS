@@ -35,6 +35,7 @@ export class ElementRegistry {
   private readonly idsByName = new Map<string, number>();
   private readonly idsByDefinition = new Map<ElementDefinition, number>();
   private readonly classBitLookup: Record<string, number> = Object.create(null);
+  private readonly classificationNames: string[] = [];
   private classificationCount = 0;
 
   constructor(definitions: readonly ElementDefinition[], stateStride: number = 8) {
@@ -113,9 +114,14 @@ export class ElementRegistry {
     if (existing !== undefined) return existing;
     if (this.classificationCount >= 32) throw new Error("The experimental engine currently supports 32 classifications");
     const bit = (1 << this.classificationCount) >>> 0;
+    this.classificationNames[this.classificationCount] = key;
     this.classificationCount++;
     this.classBitLookup[key] = bit;
     return bit;
+  }
+
+  classificationNamesForBits(bits: number): string[] {
+    return this.classificationNames.filter((_, index) => (bits & (1 << index)) !== 0);
   }
 
   resolveType(input: ElementInput | undefined): number {

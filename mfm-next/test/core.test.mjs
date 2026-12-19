@@ -465,6 +465,28 @@ test("compiled programs execute through the same atomic mutation semantics", () 
   assert.equal(engine.typeNameAt(2, 2), "SAND_PROGRAM");
 });
 
+test("registry decodes atom classification bits for inspection tools", () => {
+  const Tagged = defineElement({ name: "TAGGED", classes: ["SOLID"] });
+  const engine = new Engine({ width: 2, height: 2, elements: [Empty, Tagged], seed: 1 });
+  engine.paint(1, 1, Tagged);
+  const cell = engine.grid.coordinateToIndex(1, 1);
+  assert.deepEqual(engine.registry.classificationNamesForBits(engine.grid.arrays.classBits[cell]).sort(), ["SOLID", "TAGGED"]);
+});
+
+test("compiled emitter-style rules mutate adjacent empty targets without moving self", () => {
+  const FizzTest = defineElement({ name: "FIZZ_TEST" });
+  const EmitterTest = defineElement({
+    name: "EMITTER_TEST",
+    program: [targetAny(EW.ADJACENT4WAY).is("EMPTY").chance(1).mutate(FizzTest)],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, FizzTest, EmitterTest], seed: 1 });
+  engine.paint(2, 2, EmitterTest);
+  engine.runEventAt(2, 2);
+
+  assert.equal(engine.typeAt(2, 2), engine.resolve(EmitterTest));
+  assert.equal(countType(engine, FizzTest), 1);
+});
+
 test("registry requires EMPTY as type zero", () => {
   assert.throws(() => new Engine({ width: 1, height: 1, elements: [Sand], seed: 1 }), /EMPTY/);
 });

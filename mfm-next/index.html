@@ -73,6 +73,51 @@
         font-size: 18px;
         margin-top: 3px;
       }
+      .studio {
+        background: #17191f;
+        border: 1px solid #343848;
+        border-radius: 8px;
+        margin: 12px 0;
+        padding: 12px;
+      }
+      .studio textarea {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 300px;
+        resize: vertical;
+        background: #101216;
+        color: #dfe6f3;
+        border: 1px solid #3d4355;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        padding: 10px;
+      }
+      .studio-header {
+        align-items: baseline;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        margin-bottom: 8px;
+      }
+      .inspector {
+        background: #17191f;
+        border: 1px solid #343848;
+        border-radius: 8px;
+        margin-top: 12px;
+        padding: 12px;
+      }
+      .inspector pre {
+        color: #c7d0df;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.35;
+        margin: 8px 0 0;
+        overflow-x: auto;
+        white-space: pre;
+      }
       .error {
         color: #ff8b8b;
         white-space: pre-wrap;
@@ -83,14 +128,27 @@
     <main>
       <h1>mfm-next shared-memory parallel demo</h1>
       <div class="subtle">
-        Persistent radius-safe tiles execute continuously in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint. Use <code>?scheduler=disjoint</code> for the rotating disjoint-block scheduler. Load custom elements with <code>?elements=/demo/custom-elements.ts</code>.
+        Persistent radius-safe tiles execute continuously in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint; shift-click to inspect a cell. Use <code>?scheduler=disjoint</code> for the rotating disjoint-block scheduler. Load custom elements with <code>?elements=/demo/custom-elements.ts</code>.
       </div>
       <div class="toolbar" id="palette"></div>
       <div class="toolbar">
         <button id="pause">Pause</button>
         <button id="reset">Reset scene</button>
         <button id="clear">Clear</button>
+        <button id="studio-toggle">Element studio</button>
       </div>
+      <section class="studio" id="studio" hidden>
+        <div class="studio-header">
+          <strong>Element studio</strong>
+          <span class="subtle">Edit the JavaScript module, then apply it. Modules import the authoring API from <code>/src/main.ts</code> and must export <code>elements</code> with EMPTY first.</span>
+        </div>
+        <textarea id="studio-source" spellcheck="false"></textarea>
+        <div class="toolbar">
+          <button id="studio-apply">Apply &amp; reload</button>
+          <button id="studio-reset">Reset template</button>
+        </div>
+        <p class="subtle" id="studio-status"></p>
+      </section>
       <div class="stats">
         <div class="stat">center selections / second<strong id="probes">starting workers…</strong></div>
         <div class="stat">active events / second<strong id="active">—</strong></div>
@@ -99,6 +157,10 @@
         <div class="stat">site AER<strong id="aer">—</strong></div>
       </div>
       <canvas id="view" width="512" height="256"></canvas>
+      <section class="inspector" id="inspector">
+        <strong>Cell inspector</strong>
+        <pre id="cell-inspector">Shift-click a canvas cell to inspect its type, state, classifications, and event window.</pre>
+      </section>
       <p class="subtle" id="isolation"></p>
       <p class="error" id="error"></p>
     </main>

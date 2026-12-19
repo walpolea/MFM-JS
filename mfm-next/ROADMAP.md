@@ -99,7 +99,7 @@ The validation harness defaults to fixed-AER pacing because its purpose is seman
 
 ## Milestone B: declarative physics rules v0
 
-The `program` tier now has a useful low-level IR and the first fluent target-rule combinators, but it is not yet the intended end-user authoring experience. Branch-heavy interactions still expose low-level composition, and exact-type versus classification query semantics need to be made explicit.
+The `program` tier now has a useful low-level IR, fluent target-rule combinators, explicit query semantics, neighbor counting, and sequencing. It is still not the intended end-user authoring experience because branch-heavy interactions expose low-level composition and higher-level physics operators remain unimplemented.
 
 ### Core vocabulary
 
@@ -128,16 +128,9 @@ Required capabilities include:
 
 ### Reference ports
 
-The first validation target is to express the standard elements declaratively:
+The first validation target has been met: Sand, Water, Res, and DReg all have declarative implementations. DReg was especially important because it requires random target binding, state-driven probabilities, mutation/movement, and branching; its successful representation makes many reaction/diffusion systems representable.
 
-- Sand
-- Water
-- Res
-- DReg
-
-DReg is especially important because it requires random target binding, state-driven probabilities, mutation/movement, and branching. If DReg can be represented cleanly, many reaction/diffusion systems become representable.
-
-Compiled declarative implementations should be compared against high-level behavior implementations for both statistical behavior and throughput.
+Compiled declarative implementations should continue to be compared against high-level behavior implementations for both statistical behavior and throughput as the vocabulary grows.
 
 ## Milestone C: higher-level physics combinators
 
@@ -169,21 +162,29 @@ This layer should invite experimentation without hiding the underlying event-win
 
 ## Milestone D: element-authoring workbench
 
-The browser demo should evolve into an element studio:
+The browser demo now contains the first element-studio loop:
 
-- load user element modules without rebuilding the engine
-- hot-reload element definitions
+- edit a plain-JavaScript element module in the browser with `?elements=studio`
+- apply the source and reload it as a module shared by the main thread and workers
 - automatically add exported elements to the painting palette
-- surface compiler/runtime errors in the page
-- show whether each element compiled to fast rules or fallback JavaScript
-- inspect atom type, state, age, and classifications
-- visualize the 41-site event window around a selected cell
+- surface module/compiler errors in the page while keeping the source editable
+- load a file-backed reference module with `?elements=/demo/custom-elements.ts`
+- shift-click inspect atom type, implementation tier, state, age, and classifications
+- visualize the radius-4 neighborhood around the inspected cell as a text diagram
+
+The public authoring API is documented in `mfm-next/ELEMENTS.md`, and `.devin/skills/mfm-elements/SKILL.md` dogfoods that documentation as an agent-facing authoring layer.
+
+Remaining workbench milestones:
+
+- state-preserving hot reload rather than page reload/scene reset
+- file watching or bidirectional synchronization with source files
+- richer graphical event-window visualization and per-site inspector details
 - pause and single-step simulation events
 - overlay per-tile AER and scheduling imbalance
 
 The target experience is:
 
-> Write a small rule table, refresh or hot-reload, paint the new element, and immediately see a novel bottom-up physics behavior emerge.
+> Write a small rule table, apply or hot-reload it, paint the new element, and immediately see a novel bottom-up physics behavior emerge.
 
 ## Milestone E: standard elements as user-level examples
 

@@ -1,0 +1,128 @@
+---
+name: mfm-elements
+description: Design, implement, debug, and validate mfm-next declarative elements and custom element modules
+argument-hint: "[element idea, module, or bug]"
+allowed-tools:
+  - read
+  - grep
+  - glob
+  - exec
+  - edit
+  - write
+---
+
+You are authoring elements for `mfm-next`, the typed-array/parallel MFM engine in this repository. Treat `mfm-next/ELEMENTS.md` as the authoritative developer API. Read it before designing or changing elements unless you have already read it in this session.
+
+## Required orientation
+
+Read or inspect these files as needed:
+
+- `mfm-next/ELEMENTS.md` — authoring API and semantics
+- `mfm-next/demo/custom-elements.ts` — working browser module example
+- `mfm-next/src/elements/core.ts` — standard Sand/Water/DReg implementations
+- `mfm-next/src/compiler/program.ts` — actual declarative IR semantics
+- `mfm-next/test/core.test.mjs` — deterministic authoring/test patterns
+
+Do not guess semantics from old `mfm-js`; `mfm-next` uses typed numeric state, exact type ids, and explicit query semantics.
+
+## Authoring preferences
+
+Prefer this order:
+
+1. **Declarative `program` rules** for local physics, movement, reactions, probabilities, counts, and state.
+2. **Imperative `behavior`** for prototypes or mechanisms not expressible in the IR yet.
+3. **Expert `kernel`** only when hand-optimization is the explicit goal.
+
+Use fluent target rules where possible:
+
+```ts
+targetAny(EW.S).is("EMPTY").swap()
+targetAny(EW.HORIZONTAL).is("EMPTY").chance(2).swap()
+neighborCount(EW.ADJACENT8WAY, Fizz).gte(3, [rules])
+```
+
+Use low-level `selectRandom` when several branches/actions must act on the same randomly selected target. Separate `targetAny` rules reselect targets independently.
+
+## Semantic traps to check
+
+- Program arrays are ordered **fallthrough** chains: once a rule succeeds, later rules do not execute in that event.
+- `writeSelf` normally succeeds, so by itself it terminates a rule chain. Use `sequence([...])` for independent actions that must all happen.
+- `sequence` is not a conditional branch; it executes every step.
+- `chance(4)` means one-in-four, not 4%. `{ selfState: "field" }` reads the state value as that denominator.
+- Strings are classification queries. Element definitions and numeric ids are exact-type queries.
+- Every element automatically gets a classification named after its type. Use exact element definitions when identity matters.
+- `move` copies self to the target and writes the leaving element at the origin. `mutate` changes the target in place. `swap` exchanges full state.
+- A module's `elements` array must contain `EMPTY` first and must have stable ordering because workers independently reconstruct the registry.
+- Some geometric `EW` sets contain the origin where their original MFM geometric definition does; check `src/core/offsets.ts` before relying on them for non-EMPTY queries.
+
+## Implementation workflow
+
+When asked to create or alter an element:
+
+1. Clarify the intended local physics in terms of sensing, conditions, and actions within the 41-site event window.
+2. Design the smallest declarative rule set that expresses it.
+3. Use named `EW` sets rather than raw numeric indexes where practical.
+4. Declare state fields before referencing them in state-driven chances, comparisons, or writes.
+5. Add the element to a module's `elements` array, preserving `EMPTY` first.
+6. Optionally provide or update `setup(engine, { width, height, paintRect })` so the browser demo creates a meaningful test scene.
+7. Add a deterministic test when semantics are nontrivial: create an `Engine`, paint atoms, use `runEventAt`, then inspect `typeAt`, `typeNameAt`, or `readStateAt`.
+
+## Verification workflow
+
+Run targeted verification first:
+
+```bash
+cd mfm-next
+npm run typecheck
+npm test
+```
+
+For browser validation, prefer the studio loop:
+
+```text
+http://127.0.0.1:5174/?elements=studio
+```
+
+Edit the module in the **Element studio** panel and choose **Apply & reload**. Studio modules are plain JavaScript and import the API from `/src/main.ts`; applying reloads the page, recompiles the module in the main thread and workers, and preserves the source in browser localStorage. For the file-backed example instead of the editable studio, use:
+
+```text
+http://127.0.0.1:5174/?elements=/demo/custom-elements.ts
+```
+
+If the dev server is not running, start it from the repository root with `npm run dev:next`. Verify that:
+
+- the module loads with an empty page-level error message;
+- the custom elements appear in the palette;
+- painting works;
+- pause/reset/clear still work;
+- the visual behavior matches the intended physics;
+- shift-click inspection reports the expected type, implementation tier, state, and neighborhood;
+- center-selection and AER statistics are plausible.
+
+Run broader validation before committing engine-facing changes:
+
+```bash
+npm run validate:next:statistical
+```
+
+Run `npm run bench:next` if the change affects hot declarative execution. Benchmarks on this machine are noisy; compare trends, not single-digit differences.
+
+## Debugging guidance
+
+When behavior is wrong, do not rebuild blindly:
+
+- check whether the wrong target is being selected;
+- check exact-type versus classification matching;
+- check fallthrough versus `sequence` semantics;
+- check whether a state-driven probability denominator is zero or very large;
+- use a tiny deterministic `runEventAt` test before browser debugging;
+- remember that browser workers execute continuously, so transient initial scenes may rapidly evolve away.
+
+## Output expectations
+
+When reporting completed element work, summarize:
+
+- the physics rules implemented;
+- whether the element uses `program`, `behavior`, or `kernel`;
+- tests/browser verification performed;
+- any expressiveness gap discovered in the declarative IR.

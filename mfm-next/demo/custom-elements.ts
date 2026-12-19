@@ -17,6 +17,13 @@ export const Absorber = defineElement({
   program: [targetAny(EW.ADJACENT8WAY).is(Fizz).chance(2).destroy()],
 });
 
+export const Emitter = defineElement({
+  name: "EMITTER",
+  color: 0x40ff88,
+  classes: ["EMITTER"],
+  program: [targetAny(EW.ADJACENT4WAY).is("EMPTY").chance(40).mutate(Fizz)],
+});
+
 export const Condenser = defineElement({
   name: "CONDENSER",
   color: 0xffa020,
@@ -32,11 +39,12 @@ export const Condenser = defineElement({
   ],
 });
 
-export const elements = [Empty, Fizz, Absorber, Condenser, Res];
+export const elements = [Empty, Fizz, Absorber, Condenser, Emitter, Res];
 
 export function setup(_engine: Engine, context: { width: number; height: number; paintRect: PaintRect }): void {
   const { width, height, paintRect } = context;
   paintRect(Fizz, width * 0.12, height * 0.15, width * 0.88, height * 0.85, 0.16);
   paintRect(Absorber, width * 0.2, height * 0.68, width * 0.34, height * 0.78, 0.45);
   paintRect(Condenser, width * 0.66, height * 0.22, width * 0.78, height * 0.32, 0.45);
+  paintRect(Emitter, width * 0.48, height * 0.47, width * 0.52, height * 0.53, 0.5);
 }
