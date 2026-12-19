@@ -112,13 +112,15 @@ The studio rewrites that root-relative import to the current dev-server origin s
 
 Shift-click the canvas to inspect a cell. The inspector shows the element implementation tier (`compiled program`, JavaScript `behavior`, `kernel`, or dormant/data), state fields, age, classifications, and a text diagram of the surrounding radius-4 event-window shape. The **Tile AER overlay** button visualizes the most recent per-tile average event rates over the simulation canvas.
 
-A small mfm-js compatibility demo is available with:
+A broad mfm-js compatibility demo is available with:
 
 ```text
 http://127.0.0.1:5174/?elements=/demo/mfmjs-elements.ts
 ```
 
-It currently demonstrates imperative `ForkBomb`, `AntiForkBomb`, and `SwapWorm` ports. Those elements intentionally use `behavior` because their linked-agent semantics are not yet expressible in the declarative IR.
+The module registers 53 types (including `EMPTY`): the standard core elements, structural walls and builders, Goop variants, SwapLines, ForkBomb/AntiForkBomb, SwapWorm sizes, Looper variants, Wanderer variants, Directors, Swamp organisms, HardCell3 sizes, WormTrap, MeshNet, Sentry, and Signal. The implementations are intentionally user-level imperative `behavior` ports because linked-agent bookkeeping, directional movement, object-valued legacy state, and multi-step structure maintenance are not yet expressible in the declarative IR.
+
+The compatibility layer uses numeric state rather than legacy strings/functions/objects. Sixteen clockwise headings are encoded as `0..15` in the order `E, ESE, SE, SSE, S, SSW, SW, WSW, W, WNW, NW, NNW, N, NNE, NE, ENE`. Legacy mode, phase, and status strings are likewise encoded numerically. Directional families are consolidated where practical: for example `Director` uses a numeric `pointing` state and `SwapLine` uses a numeric `heading`, while common legacy variants such as `FLY`, `WONKY LOOPER`, `SMOLSW`, `BIGSW`, wall-decay durations, HardCell sizes, Goop variants, and builder grids are separate element definitions. Dynamic legacy string classifications such as per-HardCell-local ids are represented with explicit numeric state and query logic.
 
 ## Event-window coordinates
 

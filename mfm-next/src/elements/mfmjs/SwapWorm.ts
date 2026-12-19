@@ -1,4 +1,5 @@
 import { defineElement } from "../../core/definition";
+import type { ElementDefinition } from "../../core/definition";
 import { EW, WINDOW_OFFSETS } from "../../core/offsets";
 import type { EventWindowView } from "../../core/runtime";
 
@@ -72,18 +73,19 @@ function swapSegments(self: { read(field: string): number | undefined; write(fie
   return ew.swap(segmentIndex);
 }
 
-function growSwapWorm(self: { read(field: string): number | undefined }, ew: EventWindowView): boolean {
+function growSwapWorm(self: { read(field: string): number | undefined }, ew: EventWindowView, element: ElementDefinition): boolean {
   const emptyTargets = ew.filter(EW.ADJACENT8WAY, "EMPTY");
   if (!emptyTargets.length) return false;
   const moveSite = Math.min(...emptyTargets);
   const growCount = self.read("growCount") ?? 0;
   const behind = readLink(self.read("behind"));
-  const moved = ew.move(moveSite, SwapWorm, 0, {
+  const moved = ew.move(moveSite, element, 0, {
     growCount: 0,
     ahead: moveSite,
     behind,
     temp: 0,
     heading: -1,
+    status: 0,
   });
   if (!moved) return false;
 
@@ -96,7 +98,11 @@ function slightRandomHeading(heading: number, random: { oneIn(oneIn: number): bo
   return (heading + (random.oneIn(2) ? 1 : -1) + DIRECTION_MOVES.length) % DIRECTION_MOVES.length;
 }
 
-function moveSwapWormHead(self: { read(field: string): number | undefined; write(field: string, value: number): void }, ew: EventWindowView): boolean {
+const STATUS_HELD = 1;
+const STATUS_DIRECTED = 2;
+
+function moveSwapWormHead(self: { read(field: string): number | undefined; write(field: string, value: number): void }, ew: EventWindowView, element: ElementDefinition): boolean {
+  if ((self.read("status") ?? 0) === STATUS_HELD) return false;
   let heading = self.read("heading") ?? -1;
   if (heading < 0) {
     self.write("heading", ew.random.below(DIRECTION_MOVES.length));
@@ -109,17 +115,18 @@ function moveSwapWormHead(self: { read(field: string): number | undefined; write
   const behind = readLink(self.read("behind"));
   let moved = false;
   if (ew.is(travelTo, "EMPTY")) {
-    moved = ew.move(travelTo, SwapWorm, 0, {
+    moved = ew.move(travelTo, element, 0, {
       growCount: 0,
       ahead: travelTo,
       behind,
       temp: 1,
       heading: -1,
+      status: 0,
     });
   }
 
   let nextHeading = heading;
-  if (ew.random.oneIn(10)) nextHeading = slightRandomHeading(nextHeading, ew.random);
+  if ((self.read("status") ?? 0) !== STATUS_DIRECTED && ew.random.oneIn(10)) nextHeading = slightRandomHeading(nextHeading, ew.random);
   if (!moved) nextHeading = slightRandomHeading(nextHeading, ew.random);
 
   if (moved) {
@@ -142,18 +149,20 @@ export const SwapWorm = defineElement({
     behind: -1,
     temp: 0,
     heading: -1,
+    status: 0,
   },
-  behavior: (self, ew) => {
+  behavior: (self, ew, runtime) => {
+    const element = runtime.registry.definitionForType(self.type) ?? SwapWorm;
     const type = swapWormType(self, ew);
     if (!type && self.age > 1) {
       ew.destroy(0);
       return;
     }
 
-    if ((self.read("growCount") ?? 0) > 0 && growSwapWorm(self, ew)) return;
+    if ((self.read("growCount") ?? 0) > 0 && growSwapWorm(self, ew, element)) return;
 
     if (type === "HEAD") {
-      moveSwapWormHead(self, ew);
+      moveSwapWormHead(self, ew, element);
       return;
     }
 
