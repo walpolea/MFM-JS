@@ -122,10 +122,52 @@
       .speed-control {
         grid-column: 1 / -1;
       }
-      @media (min-width: 700px) {
-        .preset-control {
-          grid-column: span 2;
-        }
+      .preset-line {
+        margin: 4px 0 10px;
+      }
+      .manual-layout-grid {
+        margin-bottom: 2px;
+      }
+      .sim-controls-summary {
+        align-items: baseline;
+        cursor: pointer;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        list-style: none;
+        margin-bottom: 10px;
+        padding-left: 18px;
+        position: relative;
+      }
+      .sim-controls-summary::-webkit-details-marker {
+        display: none;
+      }
+      .sim-controls-summary::before {
+        color: #8fa4cf;
+        content: "▸";
+        left: 0;
+        position: absolute;
+        transition: transform 120ms ease;
+      }
+      .sim-controls[open] .sim-controls-summary::before {
+        transform: rotate(90deg);
+      }
+      .sim-controls-summary strong {
+        color: #ececf1;
+        font-size: 14px;
+      }
+      .inspector-header {
+        align-items: center;
+        display: flex;
+        justify-content: space-between;
+      }
+      .inspector-header button {
+        line-height: 1;
+        padding: 4px 8px;
+      }
+      .inspector[hidden] {
+        display: none;
       }
       .slider-row {
         align-items: center;
@@ -291,7 +333,7 @@
         background: #17191f;
         border: 1px solid #343848;
         border-radius: 8px;
-        margin-top: 12px;
+        margin: 12px 0;
         padding: 12px;
       }
       .inspector pre {
@@ -315,20 +357,30 @@
       <div class="subtle">
         Persistent radius-safe tiles execute continuously in web workers over one SharedArrayBuffer grid. Drag on the canvas to paint; shift-click to inspect a cell. Use <code>?scheduler=disjoint</code> for the rotating disjoint-block scheduler. Load custom elements with <code>?elements=/demo/custom-elements.ts</code>.
       </div>
-      <div class="toolbar" id="palette"></div>
+      <section class="inspector" id="inspector" hidden>
+        <div class="inspector-header">
+          <strong>Cell inspector</strong>
+          <button id="inspector-close" aria-label="Dismiss cell inspector">×</button>
+        </div>
+        <pre id="cell-inspector">Shift-click a canvas cell to inspect its type, state, classifications, and event window.</pre>
+      </section>
+      <div class="canvas-wrap">
+        <canvas id="view" width="512" height="256"></canvas>
+      </div>
+      <div class="stats">
+        <div class="stat">site AER<strong id="aer">starting workers…</strong></div>
+      </div>
       <div class="toolbar">
         <button id="pause">Pause</button>
         <button id="reset">Reset scene</button>
         <button id="clear">Clear</button>
-        <button id="mfmjs-demo">ForkBomb / SwapWorm demo</button>
         <button id="aer-overlay">Tile AER overlay</button>
-        <button id="studio-toggle">Element studio</button>
       </div>
-      <section class="sim-controls">
-        <div class="studio-header">
+      <details class="sim-controls" id="simulation-controls" open>
+        <summary class="sim-controls-summary">
           <strong>Simulation controls</strong>
           <span class="subtle">Speed and zoom apply live. Grid, tile, and worker layout changes reload the page and restart the scene.</span>
-        </div>
+        </summary>
         <div class="control-grid">
           <label class="speed-control">Fixed AER speed
             <div class="slider-row">
@@ -347,11 +399,13 @@
               Auto-fit viewport width
             </label>
           </div>
-          <label class="preset-control">Layout preset
-            <select id="layout-preset-input">
-              <option value="">Custom layout</option>
-            </select>
-          </label>
+        </div>
+        <label class="preset-line">Layout preset
+          <select id="layout-preset-input">
+            <option value="">Custom layout</option>
+          </select>
+        </label>
+        <div class="control-grid manual-layout-grid">
           <label>Grid width (sites)
             <input id="grid-width-input" type="number" min="16" max="1024" step="1" />
           </label>
@@ -379,7 +433,12 @@
           <span class="subtle" id="layout-summary"></span>
         </div>
         <p class="subtle">Grid dimensions are the canvas backing resolution in simulation sites; zoom controls how many CSS pixels each site occupies. Choosing a preset fills the layout controls; use Apply layout & restart to adopt it. The tile-count fields are conveniences that rewrite tile width/height for the current grid. The zero end of the speed slider stops event scheduling; the right end is unbounded best-effort execution.</p>
-      </section>
+      </details>
+      <div class="toolbar" id="palette"></div>
+      <div class="toolbar">
+        <button id="mfmjs-demo">ForkBomb / SwapWorm demo</button>
+        <button id="studio-toggle">Element studio</button>
+      </div>
       <section class="studio" id="studio" hidden>
         <div class="studio-header">
           <strong>Element studio</strong>
@@ -448,16 +507,6 @@
         </div>
         <p class="subtle">Apply &amp; reload starts from the configured setup or active snapshot. Apply + carry scene snapshots the live grid first, so same-name elements keep their positions, ages, state, and dynamic classifications across the reload.</p>
         <p class="subtle" id="studio-status"></p>
-      </section>
-      <div class="stats">
-        <div class="stat">site AER<strong id="aer">starting workers…</strong></div>
-      </div>
-      <div class="canvas-wrap">
-        <canvas id="view" width="512" height="256"></canvas>
-      </div>
-      <section class="inspector" id="inspector">
-        <strong>Cell inspector</strong>
-        <pre id="cell-inspector">Shift-click a canvas cell to inspect its type, state, classifications, and event window.</pre>
       </section>
       <p class="subtle" id="isolation"></p>
       <p class="error" id="error"></p>

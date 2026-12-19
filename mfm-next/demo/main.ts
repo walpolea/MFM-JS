@@ -109,6 +109,8 @@ const studioSnapshotButton = required(document.querySelector<HTMLButtonElement>(
 const studioClearSnapshotButton = required(document.querySelector<HTMLButtonElement>("#studio-clear-snapshot"), "#studio-clear-snapshot");
 const studioSnapshotStatusNode = required(document.querySelector<HTMLElement>("#studio-snapshot-status"), "#studio-snapshot-status");
 const studioRegenerateButton = required(document.querySelector<HTMLButtonElement>("#studio-regenerate"), "#studio-regenerate");
+const inspectorPanel = required(document.querySelector<HTMLElement>("#inspector"), "#inspector");
+const inspectorCloseButton = required(document.querySelector<HTMLButtonElement>("#inspector-close"), "#inspector-close");
 const cellInspectorNode = required(document.querySelector<HTMLElement>("#cell-inspector"), "#cell-inspector");
 const speedSlider = required(document.querySelector<HTMLInputElement>("#speed-slider"), "#speed-slider");
 const speedValueNode = required(document.querySelector<HTMLElement>("#speed-value"), "#speed-value");
@@ -418,6 +420,7 @@ function eventWindowDiagram(centerX: number, centerY: number): string {
 }
 
 function inspectCell(x: number, y: number): void {
+  inspectorPanel.hidden = false;
   const cell = engine.grid.coordinateToIndex(x, y);
   const type = engine.typeAt(x, y);
   const compiled = engine.registry.elements[type];
@@ -470,6 +473,9 @@ canvas.addEventListener("pointermove", (event) => {
 });
 canvas.addEventListener("pointerup", () => {
   painting = false;
+});
+inspectorCloseButton.addEventListener("click", () => {
+  inspectorPanel.hidden = true;
 });
 
 pauseButton.addEventListener("click", () => {
