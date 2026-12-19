@@ -116,6 +116,9 @@ export const restoreTileSnapshot = (
 
     const restoredState = entry.state ? (cloneSerializable(entry.state) as Record<string, unknown>) : undefined;
     const atom: Element = elementType.CREATE(undefined, restoredState);
+    if (restoredState) {
+      Object.assign(atom.state, restoredState);
+    }
 
     if (entry.classifications) {
       const desired = new Set(entry.classifications.map((c) => c.toUpperCase()));

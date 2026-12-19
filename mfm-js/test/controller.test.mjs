@@ -103,6 +103,31 @@ test("snapshots preserve atom coordinates, state, and custom classifications", (
   assert.equal(restoredAtom.is("MOVER"), false);
 });
 
+test("snapshots preserve saved state even when an element's init() writes default fields", () => {
+  class PhasedAtom extends Element {
+    static CREATE = PhasedAtom.CREATOR(
+      { name: "TEST_PHASED", symbol: "TPH", class: PhasedAtom, color: 0x112233 },
+      {},
+      { registerGlobal: false }
+    );
+
+    constructor(type, state) {
+      super(type, state);
+      this.wr("phase", "BUILD");
+    }
+  }
+
+  const registry = new ScopedElementRegistry([PhasedAtom.CREATE.TYPE]);
+  const tile = new Tile(3, 3);
+  const atom = PhasedAtom.CREATE();
+  atom.wr("phase", "RUNNING");
+  tile.getSiteByXY(1, 1).atom = atom;
+
+  const snapshot = captureTileSnapshot(tile);
+  const restored = createTileFromSnapshot(snapshot, registry);
+  assert.equal(restored.getSiteByXY(1, 1).atom.rd("phase"), "RUNNING");
+});
+
 test("restoring a snapshot fails clearly when an element type is missing from the registry", () => {
   const tile = new Tile(4, 4);
   const badSnapshot = {

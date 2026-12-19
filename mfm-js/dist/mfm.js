@@ -2340,7 +2340,7 @@ var e = class {
 		let n = r.getType(e.type);
 		if (!n || !n.CREATE) throw Error(`Unknown element type "${e.type}" in snapshot registry.`);
 		let a = e.state ? v(e.state) : void 0, o = n.CREATE(void 0, a);
-		if (e.classifications) {
+		if (a && Object.assign(o.state, a), e.classifications) {
 			let t = new Set(e.classifications.map((e) => e.toUpperCase()));
 			for (let e of Array.from(o.classes)) t.has(e) || o.declassify(e);
 			for (let e of t) o.classes.has(e) || o.classifyAs(e);
