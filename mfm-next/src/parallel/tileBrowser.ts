@@ -13,6 +13,8 @@ export interface BrowserTileParallelEngineOptions {
   readonly engine: Engine;
   readonly workerCount?: number;
   readonly tileSize?: number;
+  readonly tileWidth?: number;
+  readonly tileHeight?: number;
   readonly eventsPerSlice?: number;
   readonly targetAer?: number;
   readonly elementModuleUrl?: string;
@@ -31,12 +33,38 @@ const CONTROL_PROBES = 2;
 const CONTROL_ACTIVE = 3;
 const CONTROL_BOUNDARY = 4;
 const CONTROL_SPINS = 5;
+const CONTROL_TARGET_AER = 6;
+const CONTROL_WAKEUP = 7;
+const TARGET_AER_SCALE = 1000;
 
-function createControlArray(workerCount: number): Int32Array {
+function normalizeTargetAer(targetAer: number): number {
+  if (targetAer === Number.POSITIVE_INFINITY) return targetAer;
+  if (!Number.isFinite(targetAer) || targetAer < 0) throw new Error(`Invalid target AER ${targetAer}; use 0, a positive finite rate, or Infinity`);
+  return targetAer;
+}
+
+function encodeTargetAer(targetAer: number): number {
+  if (!Number.isFinite(targetAer)) return -1;
+  if (targetAer === 0) return 0;
+  return Math.max(1, Math.min(2_000_000_000, Math.round(targetAer * TARGET_AER_SCALE)));
+}
+
+function createControlArray(workerCount: number, targetAer: number): Int32Array {
   if (typeof SharedArrayBuffer === "undefined") throw new Error("SharedArrayBuffer is required for continuous tile workers");
   const control = new Int32Array(new SharedArrayBuffer(workerCount * CONTROL_STRIDE * 4));
-  for (let worker = 0; worker < workerCount; worker++) Atomics.store(control, worker * CONTROL_STRIDE + CONTROL_RUNNING, 1);
+  const encodedTargetAer = encodeTargetAer(targetAer);
+  for (let worker = 0; worker < workerCount; worker++) {
+    const base = worker * CONTROL_STRIDE;
+    Atomics.store(control, base + CONTROL_RUNNING, 1);
+    Atomics.store(control, base + CONTROL_TARGET_AER, encodedTargetAer);
+  }
   return control;
+}
+
+function signalControlChanged(control: Int32Array, workerIndex: number): void {
+  const wakeupIndex = controlBase(workerIndex) + CONTROL_WAKEUP;
+  Atomics.add(control, wakeupIndex, 1);
+  Atomics.notify(control, wakeupIndex);
 }
 
 function requestWorker(worker: Worker, message: unknown, expectedType: string): Promise<WorkerResponse> {
@@ -73,8 +101,9 @@ export class BrowserTileParallelEngine {
   readonly engine: Engine;
   readonly workerCount: number;
   readonly tileSize: number;
+  readonly tileWidth: number;
+  readonly tileHeight: number;
   readonly eventsPerSlice: number;
-  readonly targetAer: number;
   readonly workers: Worker[] = [];
   readonly layout: TileGridLayout;
   readonly locks: Int32Array;
@@ -86,6 +115,7 @@ export class BrowserTileParallelEngine {
   private readonly mutationQueue: Array<(engine: Engine) => void> = [];
   private flushTask: Promise<void> = Promise.resolve();
   private running: boolean = true;
+  private currentTargetAer: number;
 
   constructor(options: BrowserTileParallelEngineOptions) {
     if (!gridArraysAreShared(options.engine.grid.arrays)) {
@@ -93,15 +123,18 @@ export class BrowserTileParallelEngine {
     }
     this.engine = options.engine;
     const hardwareConcurrency = globalThis.navigator?.hardwareConcurrency ?? 2;
-    this.tileSize = options.tileSize ?? 128;
+    const fallbackTileSize = options.tileSize ?? options.tileWidth ?? 128;
+    this.tileWidth = options.tileWidth ?? fallbackTileSize;
+    this.tileHeight = options.tileHeight ?? fallbackTileSize;
+    this.tileSize = this.tileWidth;
     this.eventsPerSlice = options.eventsPerSlice ?? 512;
-    this.targetAer = options.targetAer ?? 0;
+    this.currentTargetAer = normalizeTargetAer(options.targetAer ?? Number.POSITIVE_INFINITY);
     this.elementModuleUrl = options.elementModuleUrl;
     this.workerFactory = options.workerFactory;
-    this.layout = createTileGridLayout(this.engine.width, this.engine.height, this.tileSize);
+    this.layout = createTileGridLayout(this.engine.width, this.engine.height, this.tileWidth, this.tileHeight);
     this.workerCount = Math.min(options.workerCount ?? Math.max(1, Math.min(4, hardwareConcurrency - 1)), this.layout.tiles.length);
     this.locks = createTileLocks(this.layout, true);
-    this.control = createControlArray(this.workerCount);
+    this.control = createControlArray(this.workerCount, this.currentTargetAer);
     if (typeof SharedArrayBuffer === "undefined") throw new Error("SharedArrayBuffer is required for tile statistics");
     this.tileStats = new Int32Array(new SharedArrayBuffer(this.layout.tiles.length * 4));
   }
@@ -142,6 +175,19 @@ export class BrowserTileParallelEngine {
     );
   }
 
+  get targetAer(): number {
+    return this.currentTargetAer;
+  }
+
+  setTargetAer(targetAer: number): void {
+    this.currentTargetAer = normalizeTargetAer(targetAer);
+    const encodedTargetAer = encodeTargetAer(this.currentTargetAer);
+    for (let index = 0; index < this.workerCount; index++) {
+      Atomics.store(this.control, controlBase(index) + CONTROL_TARGET_AER, encodedTargetAer);
+      signalControlChanged(this.control, index);
+    }
+  }
+
   queueMutation(mutator: (engine: Engine) => void): void {
     this.mutationQueue.push(mutator);
   }
@@ -166,6 +212,7 @@ export class BrowserTileParallelEngine {
     this.running = false;
     for (let index = 0; index < this.workerCount; index++) {
       Atomics.store(this.control, controlBase(index) + CONTROL_RUNNING, 0);
+      signalControlChanged(this.control, index);
     }
     await Promise.all(
       Array.from({ length: this.workerCount }, async (_, index) => {
@@ -183,6 +230,7 @@ export class BrowserTileParallelEngine {
       const runningIndex = controlBase(index) + CONTROL_RUNNING;
       Atomics.store(this.control, runningIndex, 1);
       Atomics.notify(this.control, runningIndex);
+      signalControlChanged(this.control, index);
     }
   }
 

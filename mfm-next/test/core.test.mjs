@@ -4,6 +4,7 @@ import {
   assignTilesToWorkers,
   averageEventRate,
   boundaryLockIds,
+  BrowserTileParallelEngine,
   chance,
   cornerLockId,
   createDisjointBlockPlan,
@@ -211,6 +212,18 @@ test("tile boundary lock selection covers edges and corners in sorted order", ()
 });
 
 
+test("rectangular tile layouts use independent width and height", () => {
+  const layout = createTileGridLayout(100, 60, 32, 16);
+  assert.equal(layout.tilesX, 4);
+  assert.equal(layout.tilesY, 4);
+  assert.equal(layout.tiles.length, 16);
+  assert.equal(layout.tileWidth, 32);
+  assert.equal(layout.tileHeight, 16);
+  const last = layout.tiles.at(-1);
+  assert.deepEqual([last.x0, last.y0, last.x1, last.y1], [96, 48, 100, 60]);
+  assert.throws(() => createTileGridLayout(100, 60, 0, 16), /positive integers/);
+});
+
 test("tile assignment balances owned area across workers", () => {
   const layout = createTileGridLayout(300, 200, 128);
   const assignments = assignTilesToWorkers(layout, 3);
@@ -244,6 +257,24 @@ test("overlapping cross-tile event windows always share a boundary lock", () => 
       }
     }
   }
+});
+
+test("browser tile engines expose dynamic fixed-AER control states", () => {
+  const engine = new Engine({ width: 16, height: 16, elements, seed: 1, shared: true });
+  const parallel = new BrowserTileParallelEngine({ engine, workerCount: 1, tileWidth: 16, tileHeight: 16, targetAer: Number.POSITIVE_INFINITY });
+  assert.equal(parallel.control[6], -1);
+
+  parallel.setTargetAer(20.5);
+  assert.equal(parallel.targetAer, 20.5);
+  assert.equal(parallel.control[6], 20500);
+
+  parallel.setTargetAer(0.0001);
+  assert.equal(parallel.control[6], 1);
+
+  parallel.setTargetAer(0);
+  assert.equal(parallel.targetAer, 0);
+  assert.equal(parallel.control[6], 0);
+  assert.throws(() => parallel.setTargetAer(-1), /Invalid target AER/);
 });
 
 test("tile interiors beyond the event-window guard require no locks", () => {

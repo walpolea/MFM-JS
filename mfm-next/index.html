@@ -50,7 +50,7 @@
       canvas {
         display: block;
         width: min(100%, 1024px);
-        aspect-ratio: 2 / 1;
+        max-width: none;
         border: 1px solid #4a4d59;
         background: black;
         image-rendering: pixelated;
@@ -72,6 +72,60 @@
         display: block;
         font-size: 18px;
         margin-top: 3px;
+      }
+      .sim-controls {
+        background: #17191f;
+        border: 1px solid #343848;
+        border-radius: 8px;
+        margin: 12px 0;
+        padding: 12px;
+      }
+      .control-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      }
+      .sim-controls label {
+        color: #aeb7c8;
+        display: flex;
+        flex-direction: column;
+        font-size: 12px;
+        gap: 5px;
+      }
+      .sim-controls input {
+        background: #101216;
+        border: 1px solid #3d4355;
+        border-radius: 6px;
+        color: #dfe6f3;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+      .sim-controls input[type="range"] {
+        padding: 0;
+      }
+      .speed-control {
+        grid-column: 1 / -1;
+      }
+      .slider-row {
+        align-items: center;
+        display: grid;
+        gap: 10px;
+        grid-template-columns: minmax(160px, 1fr) 150px;
+      }
+      .control-value {
+        color: #e5ecfa;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        text-align: right;
+      }
+      .layout-toolbar {
+        margin-bottom: 0;
+      }
+      .canvas-wrap {
+        max-width: 100%;
+        overflow: auto;
+        padding-bottom: 4px;
       }
       .studio {
         background: #17191f;
@@ -247,6 +301,52 @@
         <button id="aer-overlay">Tile AER overlay</button>
         <button id="studio-toggle">Element studio</button>
       </div>
+      <section class="sim-controls">
+        <div class="studio-header">
+          <strong>Simulation controls</strong>
+          <span class="subtle">Speed and zoom apply live. Grid, tile, and worker layout changes reload the page and restart the scene.</span>
+        </div>
+        <div class="control-grid">
+          <label class="speed-control">Fixed AER speed
+            <div class="slider-row">
+              <input id="speed-slider" type="range" min="0" max="101" step="1" />
+              <span class="control-value" id="speed-value">best effort</span>
+            </div>
+          </label>
+          <label class="speed-control">Site zoom
+            <div class="slider-row">
+              <input id="zoom-slider" type="range" min="0.5" max="8" step="0.25" />
+              <span class="control-value" id="zoom-value">2×</span>
+            </div>
+          </label>
+          <label>Grid width (sites)
+            <input id="grid-width-input" type="number" min="16" max="1024" step="1" />
+          </label>
+          <label>Grid height (sites)
+            <input id="grid-height-input" type="number" min="16" max="1024" step="1" />
+          </label>
+          <label>Tile width (sites)
+            <input id="tile-width-input" type="number" min="1" max="1024" step="1" />
+          </label>
+          <label>Tile height (sites)
+            <input id="tile-height-input" type="number" min="1" max="1024" step="1" />
+          </label>
+          <label>Tiles across
+            <input id="tiles-x-input" type="number" min="1" max="128" step="1" />
+          </label>
+          <label>Tiles down
+            <input id="tiles-y-input" type="number" min="1" max="128" step="1" />
+          </label>
+          <label>Workers
+            <input id="worker-count-input" type="number" min="1" max="32" step="1" />
+          </label>
+        </div>
+        <div class="toolbar layout-toolbar">
+          <button id="apply-layout">Apply layout &amp; restart</button>
+          <span class="subtle" id="layout-summary"></span>
+        </div>
+        <p class="subtle">Grid dimensions are the canvas backing resolution in simulation sites; zoom controls how many CSS pixels each site occupies. The tile-count fields are conveniences that rewrite tile width/height for the current grid. The zero end of the speed slider stops event scheduling; the right end is unbounded best-effort execution.</p>
+      </section>
       <section class="studio" id="studio" hidden>
         <div class="studio-header">
           <strong>Element studio</strong>
@@ -319,7 +419,9 @@
       <div class="stats">
         <div class="stat">site AER<strong id="aer">starting workers…</strong></div>
       </div>
-      <canvas id="view" width="512" height="256"></canvas>
+      <div class="canvas-wrap">
+        <canvas id="view" width="512" height="256"></canvas>
+      </div>
       <section class="inspector" id="inspector">
         <strong>Cell inspector</strong>
         <pre id="cell-inspector">Shift-click a canvas cell to inspect its type, state, classifications, and event window.</pre>

@@ -10,12 +10,12 @@ The central design principle is:
 
 Already implemented:
 
-- continuous persistent-tile worker scheduling with boundary locking
+- continuous persistent-tile worker scheduling with boundary locking, including rectangular tile dimensions
 - global and per-tile AER measurement in the browser demo
 - sequential, disjoint-block, batch-tile, and continuous-tile benchmark entry points
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
 - a browser custom-element module path: `?elements=/demo/custom-elements.ts`, with automatic palette registration and optional module-controlled scene setup
-- optional fixed-AER pacing for continuous tiles, enabled in the browser with `?aer=<events/site/second>` and in the validation harness with `MFM_PACING_AER`
+- live-adjustable fixed-AER pacing in the browser continuous-tile scheduler: zero pauses scheduling, positive rates pace execution, and the unbounded mode is best effort; the validation harness uses `MFM_PACING_AER`
 - a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, state comparisons, neighbor counting, and explicit sequencing
 - explicit query semantics: strings match classifications, while element definitions and numeric ids match exact types
 - a first fluent target-rule combinator layer: `targetAny(EW.S).is("EMPTY").chance(2).swap()`
@@ -95,7 +95,7 @@ Continuous tile execution now supports both ends of the immediate policy spectru
 2. **Work-conserving tiles** — maximum utilization, but local time dilation.
 3. **Dynamic work stealing/ownership migration** — still the best long-term compromise, but the hardest to implement safely.
 
-The validation harness defaults to fixed-AER pacing because its purpose is semantic regression detection. Browser execution defaults to work-conserving mode for throughput; `?aer=<rate>` opts into paced execution. The next scheduler milestone is a balanced/adaptive policy that approaches uniform site time without leaving large amounts of CPU idle.
+The validation harness defaults to fixed-AER pacing because its purpose is semantic regression detection. Browser execution defaults to work-conserving mode for throughput; the speed slider or `?aer=<rate>` opts into paced execution, while `?aer=0` starts with scheduling stopped. The next scheduler milestone is a balanced/adaptive policy that approaches uniform site time without leaving large amounts of CPU idle.
 
 ## Milestone B: declarative physics rules v0
 

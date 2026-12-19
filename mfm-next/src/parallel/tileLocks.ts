@@ -12,6 +12,8 @@ export interface TileGridLayout {
   readonly width: number;
   readonly height: number;
   readonly tileSize: number;
+  readonly tileWidth: number;
+  readonly tileHeight: number;
   readonly tilesX: number;
   readonly tilesY: number;
   readonly tiles: OwnedTile[];
@@ -21,23 +23,26 @@ export interface TileGridLayout {
   readonly lockCount: number;
 }
 
-export function createTileGridLayout(width: number, height: number, tileSize: number = 128): TileGridLayout {
-  const tilesX = Math.max(1, Math.ceil(width / tileSize));
-  const tilesY = Math.max(1, Math.ceil(height / tileSize));
+export function createTileGridLayout(width: number, height: number, tileWidth: number = 128, tileHeight: number = tileWidth): TileGridLayout {
+  if (!Number.isInteger(tileWidth) || tileWidth < 1 || !Number.isInteger(tileHeight) || tileHeight < 1) {
+    throw new Error(`Tile dimensions must be positive integers, received ${tileWidth}×${tileHeight}`);
+  }
+  const tilesX = Math.max(1, Math.ceil(width / tileWidth));
+  const tilesY = Math.max(1, Math.ceil(height / tileHeight));
   const tiles: OwnedTile[] = [];
 
   for (let row = 0; row < tilesY; row++) {
     for (let column = 0; column < tilesX; column++) {
-      const x0 = column * tileSize;
-      const y0 = row * tileSize;
+      const x0 = column * tileWidth;
+      const y0 = row * tileHeight;
       tiles.push({
         id: row * tilesX + column,
         column,
         row,
         x0,
         y0,
-        x1: Math.min(width, x0 + tileSize),
-        y1: Math.min(height, y0 + tileSize),
+        x1: Math.min(width, x0 + tileWidth),
+        y1: Math.min(height, y0 + tileHeight),
       });
     }
   }
@@ -48,7 +53,9 @@ export function createTileGridLayout(width: number, height: number, tileSize: nu
   return {
     width,
     height,
-    tileSize,
+    tileSize: tileWidth,
+    tileWidth,
+    tileHeight,
     tilesX,
     tilesY,
     tiles,

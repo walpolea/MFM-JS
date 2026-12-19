@@ -3,16 +3,39 @@ import type { ElementDefinition } from "../src/main";
 import { createStudioController, readStoredStudioConfig, readStoredStudioSource } from "./studioController";
 import { createDefaultStudioConfig, generateStudioModule, STUDIO_SOURCE_STORAGE_KEY } from "./studioModel";
 
-const width = 512;
-const height = 256;
 const options = new URLSearchParams(window.location.search);
+
+function numericOption(name: string, fallback: number, minimum: number, maximum: number): number {
+  const value = options.get(name);
+  if (value === null || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(maximum, Math.max(minimum, parsed));
+}
+
+function integerOption(name: string, fallback: number, minimum: number, maximum: number): number {
+  return Math.round(numericOption(name, fallback, minimum, maximum));
+}
+
+function parseTargetAer(value: string | null): number {
+  if (value === null) return Number.POSITIVE_INFINITY;
+  if (["best", "unbounded", "max", "infinity"].includes(value.toLowerCase())) return Number.POSITIVE_INFINITY;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : Number.POSITIVE_INFINITY;
+}
+
+const width = integerOption("width", 512, 16, 1024);
+const height = integerOption("height", 256, 16, 1024);
 const eventsPerBlock = Number(options.get("epb") ?? 1024);
 const configuredBlockSize = Number(options.get("block") ?? 32);
-const configuredWorkers = Number(options.get("workers") ?? 0);
+const configuredWorkers = integerOption("workers", 0, 0, 32);
 const configuredScheduler = options.get("scheduler") ?? "tile";
-const configuredTileSize = Number(options.get("tile") ?? 128);
+const configuredTileSize = integerOption("tile", 128, 1, 1024);
+const configuredTileWidth = integerOption("tilew", configuredTileSize, 1, 1024);
+const configuredTileHeight = integerOption("tileh", configuredTileWidth, 1, 1024);
 const eventsPerSlice = Number(options.get("slice") ?? 512);
-const targetAer = Number(options.get("aer") ?? 0);
+const configuredTargetAer = parseTargetAer(options.get("aer"));
+const configuredZoom = numericOption("zoom", 2, 0.5, 8);
 const requestedElementModuleUrl = options.get("elements");
 const studioMode = requestedElementModuleUrl === "studio";
 
@@ -85,7 +108,22 @@ const studioClearSnapshotButton = required(document.querySelector<HTMLButtonElem
 const studioSnapshotStatusNode = required(document.querySelector<HTMLElement>("#studio-snapshot-status"), "#studio-snapshot-status");
 const studioRegenerateButton = required(document.querySelector<HTMLButtonElement>("#studio-regenerate"), "#studio-regenerate");
 const cellInspectorNode = required(document.querySelector<HTMLElement>("#cell-inspector"), "#cell-inspector");
+const speedSlider = required(document.querySelector<HTMLInputElement>("#speed-slider"), "#speed-slider");
+const speedValueNode = required(document.querySelector<HTMLElement>("#speed-value"), "#speed-value");
+const zoomSlider = required(document.querySelector<HTMLInputElement>("#zoom-slider"), "#zoom-slider");
+const zoomValueNode = required(document.querySelector<HTMLElement>("#zoom-value"), "#zoom-value");
+const gridWidthInput = required(document.querySelector<HTMLInputElement>("#grid-width-input"), "#grid-width-input");
+const gridHeightInput = required(document.querySelector<HTMLInputElement>("#grid-height-input"), "#grid-height-input");
+const tileWidthInput = required(document.querySelector<HTMLInputElement>("#tile-width-input"), "#tile-width-input");
+const tileHeightInput = required(document.querySelector<HTMLInputElement>("#tile-height-input"), "#tile-height-input");
+const tilesXInput = required(document.querySelector<HTMLInputElement>("#tiles-x-input"), "#tiles-x-input");
+const tilesYInput = required(document.querySelector<HTMLInputElement>("#tiles-y-input"), "#tiles-y-input");
+const workerCountInput = required(document.querySelector<HTMLInputElement>("#worker-count-input"), "#worker-count-input");
+const applyLayoutButton = required(document.querySelector<HTMLButtonElement>("#apply-layout"), "#apply-layout");
+const layoutSummaryNode = required(document.querySelector<HTMLElement>("#layout-summary"), "#layout-summary");
 
+canvas.width = width;
+canvas.height = height;
 const context = required(canvas.getContext("2d", { alpha: false }), "2D canvas context");
 
 function writeStoredStudioSource(source: string): void {
@@ -178,10 +216,10 @@ function resetScene(): void {
     return;
   }
 
-  paintRect(SandProgram, 170, 10, 340, 78, 0.72);
-  paintRect(WaterProgram, 35, 188, 205, 246, 0.68);
-  paintRect(DRegProgram, 350, 40, 480, 150, 0.09);
-  paintRect(Res, 246, 150, 266, 246);
+  paintRect(SandProgram, width * 0.33, height * 0.04, width * 0.66, height * 0.31, 0.72);
+  paintRect(WaterProgram, width * 0.07, height * 0.73, width * 0.4, height * 0.96, 0.68);
+  paintRect(DRegProgram, width * 0.68, height * 0.16, width * 0.94, height * 0.59, 0.09);
+  paintRect(Res, width * 0.48, height * 0.59, width * 0.52, height * 0.96);
 }
 
 resetScene();
@@ -200,13 +238,15 @@ const parallel =
     : new BrowserTileParallelEngine({
         engine,
         workerCount,
-        tileSize: configuredTileSize,
+        tileWidth: configuredTileWidth,
+        tileHeight: configuredTileHeight,
         eventsPerSlice,
-        targetAer,
+        targetAer: configuredTargetAer,
         elementModuleUrl: activeElementModuleUrl,
       });
 
 let running = true;
+let speedTargetAer = configuredTargetAer;
 
 const hot = (import.meta as ImportMeta & { hot?: { dispose(dispose: () => void): void } }).hot;
 hot?.dispose(() => {
@@ -433,6 +473,153 @@ clearButton.addEventListener("click", () =>
   })
 );
 
+function replaceQueryParameter(name: string, value: string | null): void {
+  const next = new URL(window.location.href);
+  if (value === null) next.searchParams.delete(name);
+  else next.searchParams.set(name, value);
+  window.history.replaceState(null, "", next);
+}
+
+const unboundedSpeedPosition = 101;
+const minimumFixedAer = 0.1;
+const maximumFixedAer = 1000;
+
+function sliderTargetAer(position: number): number {
+  if (position <= 0) return 0;
+  if (position >= unboundedSpeedPosition) return Number.POSITIVE_INFINITY;
+  return minimumFixedAer * Math.pow(maximumFixedAer / minimumFixedAer, (position - 1) / (unboundedSpeedPosition - 2));
+}
+
+function targetAerSliderPosition(targetAer: number): number {
+  if (targetAer === 0) return 0;
+  if (!Number.isFinite(targetAer)) return unboundedSpeedPosition;
+  const scaled = Math.log(targetAer / minimumFixedAer) / Math.log(maximumFixedAer / minimumFixedAer);
+  return Math.max(1, Math.min(unboundedSpeedPosition - 1, Math.round(1 + scaled * (unboundedSpeedPosition - 2))));
+}
+
+function targetAerText(targetAer: number): string {
+  if (targetAer === 0) return "paused";
+  if (!Number.isFinite(targetAer)) return "best effort";
+  return `${formatAer(targetAer)}/site/s`;
+}
+
+function setSpeedTarget(targetAer: number): void {
+  speedTargetAer = targetAer;
+  if (parallel instanceof BrowserTileParallelEngine) parallel.setTargetAer(targetAer);
+  speedValueNode.textContent = targetAerText(targetAer);
+  if (targetAer === 0) replaceQueryParameter("aer", "0");
+  else if (Number.isFinite(targetAer)) replaceQueryParameter("aer", String(Number(targetAer.toFixed(3))));
+  else replaceQueryParameter("aer", null);
+}
+
+speedSlider.value = String(targetAerSliderPosition(configuredTargetAer));
+if (parallel instanceof BrowserTileParallelEngine) {
+  speedValueNode.textContent = targetAerText(speedTargetAer);
+  speedSlider.addEventListener("input", () => setSpeedTarget(sliderTargetAer(Number(speedSlider.value))));
+} else {
+  speedSlider.disabled = true;
+  speedValueNode.textContent = "tile scheduler only";
+}
+
+function applyZoom(persist: boolean = true): void {
+  const zoom = Number(zoomSlider.value);
+  canvas.style.width = `${width * zoom}px`;
+  canvas.style.height = "auto";
+  zoomValueNode.textContent = `${zoom}× (${zoom} CSS px/site)`;
+  if (persist) replaceQueryParameter("zoom", zoom === 2 ? null : String(zoom));
+}
+
+zoomSlider.value = String(configuredZoom);
+applyZoom(false);
+zoomSlider.addEventListener("input", () => applyZoom());
+
+function integerInputValue(input: HTMLInputElement, fallback: number, minimum: number, maximum: number): number {
+  const parsed = Number(input.value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(minimum, Math.min(maximum, Math.round(parsed)));
+}
+
+function prospectiveTileCounts(): { tilesX: number; tilesY: number; tileWidth: number; tileHeight: number } {
+  const gridWidth = integerInputValue(gridWidthInput, width, 16, 1024);
+  const gridHeight = integerInputValue(gridHeightInput, height, 16, 1024);
+  const tileWidth = integerInputValue(tileWidthInput, configuredTileWidth, 1, 1024);
+  const tileHeight = integerInputValue(tileHeightInput, configuredTileHeight, 1, 1024);
+  return {
+    tilesX: Math.max(1, Math.ceil(gridWidth / tileWidth)),
+    tilesY: Math.max(1, Math.ceil(gridHeight / tileHeight)),
+    tileWidth,
+    tileHeight,
+  };
+}
+
+function updateLayoutSummary(): void {
+  const counts = prospectiveTileCounts();
+  const workers = integerInputValue(workerCountInput, parallel.workerCount, 1, 32);
+  const tileCount = counts.tilesX * counts.tilesY;
+  const effectiveWorkers = Math.min(workers, tileCount);
+  const workerText = effectiveWorkers === workers ? `${workers} workers` : `${workers} requested, ${effectiveWorkers} active`;
+  layoutSummaryNode.textContent = `${counts.tilesX} × ${counts.tilesY} = ${tileCount} tiles at ${counts.tileWidth}×${counts.tileHeight} sites, ${workerText}`;
+}
+
+function synchronizeTileCountInputs(): void {
+  const counts = prospectiveTileCounts();
+  tilesXInput.value = String(counts.tilesX);
+  tilesYInput.value = String(counts.tilesY);
+  updateLayoutSummary();
+}
+
+function rewriteTileWidthFromCount(): void {
+  const gridWidth = integerInputValue(gridWidthInput, width, 16, 1024);
+  const tilesX = integerInputValue(tilesXInput, 1, 1, 128);
+  tileWidthInput.value = String(Math.max(1, Math.ceil(gridWidth / tilesX)));
+  synchronizeTileCountInputs();
+}
+
+function rewriteTileHeightFromCount(): void {
+  const gridHeight = integerInputValue(gridHeightInput, height, 16, 1024);
+  const tilesY = integerInputValue(tilesYInput, 1, 1, 128);
+  tileHeightInput.value = String(Math.max(1, Math.ceil(gridHeight / tilesY)));
+  synchronizeTileCountInputs();
+}
+
+const activeTileWidth = parallel instanceof BrowserTileParallelEngine ? parallel.tileWidth : configuredTileWidth;
+const activeTileHeight = parallel instanceof BrowserTileParallelEngine ? parallel.tileHeight : configuredTileHeight;
+gridWidthInput.value = String(width);
+gridHeightInput.value = String(height);
+tileWidthInput.value = String(activeTileWidth);
+tileHeightInput.value = String(activeTileHeight);
+workerCountInput.value = String(parallel.workerCount);
+synchronizeTileCountInputs();
+
+for (const input of [gridWidthInput, gridHeightInput, tileWidthInput, tileHeightInput]) {
+  input.addEventListener("input", synchronizeTileCountInputs);
+}
+tilesXInput.addEventListener("change", rewriteTileWidthFromCount);
+tilesYInput.addEventListener("change", rewriteTileHeightFromCount);
+workerCountInput.addEventListener("input", updateLayoutSummary);
+
+applyLayoutButton.addEventListener("click", () => {
+  const gridWidth = integerInputValue(gridWidthInput, width, 16, 1024);
+  const gridHeight = integerInputValue(gridHeightInput, height, 16, 1024);
+  const tileWidth = integerInputValue(tileWidthInput, activeTileWidth, 1, 1024);
+  const tileHeight = integerInputValue(tileHeightInput, activeTileHeight, 1, 1024);
+  const workers = integerInputValue(workerCountInput, parallel.workerCount, 1, 32);
+  gridWidthInput.value = String(gridWidth);
+  gridHeightInput.value = String(gridHeight);
+  tileWidthInput.value = String(tileWidth);
+  tileHeightInput.value = String(tileHeight);
+  workerCountInput.value = String(workers);
+
+  const next = new URL(window.location.href);
+  next.searchParams.set("width", String(gridWidth));
+  next.searchParams.set("height", String(gridHeight));
+  next.searchParams.set("tilew", String(tileWidth));
+  next.searchParams.set("tileh", String(tileHeight));
+  next.searchParams.set("workers", String(workers));
+  next.searchParams.delete("tile");
+  window.location.href = next.href;
+});
+
 const image = context.createImageData(width, height);
 const output = new Uint32Array(image.data.buffer);
 const colorScratch = new Uint32Array(width * height);
@@ -484,7 +671,12 @@ function formatAer(value: number): string {
 }
 
 function publishRates(probes: number, elapsed: number, aerDetail: string = ""): void {
-  aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}${targetAer > 0 ? ` @ ${targetAer}/site/s target` : ""}`;
+  const target = speedTargetAer === 0
+    ? " @ paused"
+    : Number.isFinite(speedTargetAer)
+      ? ` @ ${formatAer(speedTargetAer)}/site/s target`
+      : " @ best effort";
+  aerNode.textContent = `${formatAer(averageEventRate(probes, width * height, elapsed))}/s${aerDetail}${target}`;
 }
 
 function measureTileAers(tileParallel: BrowserTileParallelEngine, current: Uint32Array, previous: Uint32Array, elapsed: number): readonly number[] {

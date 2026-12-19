@@ -11,7 +11,9 @@ const CONTROL_PROBES = 2;
 const CONTROL_ACTIVE = 3;
 const CONTROL_BOUNDARY = 4;
 const CONTROL_SPINS = 5;
-const CONTROL_PACING = 7;
+const CONTROL_TARGET_AER = 6;
+const CONTROL_WAKEUP = 7;
+const TARGET_AER_SCALE = 1000;
 
 interface InitMessage {
   type: "init";
@@ -54,12 +56,27 @@ function waitWhilePaused(control: Int32Array, base: number): void {
 }
 
 
-function sleepUntil(control: Int32Array, base: number, deadline: number): void {
+function readEncodedTargetAer(control: Int32Array, base: number): number {
+  return Atomics.load(control, base + CONTROL_TARGET_AER);
+}
+
+function decodeTargetAer(encoded: number): number {
+  return encoded < 0 ? Number.POSITIVE_INFINITY : encoded / TARGET_AER_SCALE;
+}
+
+function waitForControlChange(control: Int32Array, base: number, timeout: number = 10): void {
+  const generation = Atomics.load(control, base + CONTROL_WAKEUP);
+  Atomics.wait(control, base + CONTROL_WAKEUP, generation, timeout);
+}
+
+function sleepUntil(control: Int32Array, base: number, deadline: number, expectedTargetAer: number): void {
   for (;;) {
     const remaining = deadline - performance.now();
     if (remaining <= 0) return;
     if (Atomics.load(control, base + CONTROL_RUNNING) === 0) return;
-    Atomics.wait(control, base + CONTROL_PACING, 0, Math.min(remaining, 1));
+    if (readEncodedTargetAer(control, base) !== expectedTargetAer) return;
+    const generation = Atomics.load(control, base + CONTROL_WAKEUP);
+    Atomics.wait(control, base + CONTROL_WAKEUP, generation, Math.min(remaining, 1));
   }
 }
 
@@ -70,7 +87,6 @@ function runContinuousTileWorker(
   tileStats: Int32Array,
   controlBase: number,
   eventsPerSlice: number,
-  targetAer: number,
   tiles: readonly OwnedTile[],
   layout: TileGridLayout
 ): void {
@@ -78,14 +94,28 @@ function runContinuousTileWorker(
   const localProbeCounts = new Uint32Array(tiles.length);
   const tileAreas = tiles.map((tile) => (tile.x1 - tile.x0) * (tile.y1 - tile.y0));
   const totalTileArea = tileAreas.reduce((sum, area) => sum + area, 0);
-  const targetRate = targetAer * totalTileArea;
-  const paced = targetRate > 0;
-  const sliceEvents = paced ? Math.max(1, Math.round(targetRate * 0.01)) : eventsPerSlice;
-  const sliceMs = paced ? (sliceEvents / targetRate) * 1000 : 0;
-  let nextSliceAt = performance.now() + sliceMs;
+  let activeEncodedTargetAer: number | null = null;
+  let nextSliceAt = 0;
 
   for (;;) {
     waitWhilePaused(control, controlBase);
+
+    const encodedTargetAer = readEncodedTargetAer(control, controlBase);
+    if (encodedTargetAer === 0) {
+      activeEncodedTargetAer = null;
+      waitForControlChange(control, controlBase);
+      continue;
+    }
+
+    const targetAer = decodeTargetAer(encodedTargetAer);
+    const targetRate = targetAer * totalTileArea;
+    const paced = Number.isFinite(targetRate) && targetRate > 0;
+    const sliceEvents = paced ? Math.max(1, Math.round(targetRate * 0.01)) : eventsPerSlice;
+    const sliceMs = paced ? (sliceEvents / targetRate) * 1000 : 0;
+    if (encodedTargetAer !== activeEncodedTargetAer) {
+      activeEncodedTargetAer = encodedTargetAer;
+      nextSliceAt = performance.now() + sliceMs;
+    }
 
     let probes = 0;
     let activeEvents = 0;
@@ -136,7 +166,7 @@ function runContinuousTileWorker(
     }
 
     if (paced) {
-      sleepUntil(control, controlBase, nextSliceAt);
+      sleepUntil(control, controlBase, nextSliceAt, encodedTargetAer);
       const now = performance.now();
       nextSliceAt += sliceMs;
       if (nextSliceAt < now) nextSliceAt = now + sliceMs;
@@ -168,7 +198,6 @@ scope.onmessage = (event) => {
         message.tileStats,
         message.controlBase,
         message.eventsPerSlice,
-        message.targetAer ?? 0,
         message.tiles,
         message.layout
       );
