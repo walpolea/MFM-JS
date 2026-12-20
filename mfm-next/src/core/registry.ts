@@ -1,4 +1,5 @@
-import { compileProgram } from "../compiler/program";
+import { compileProgram, programAccessRadius } from "../compiler/program";
+import { EVENT_WINDOW_RADIUS } from "./offsets";
 import { ElementDefinition, ElementInput, StateFieldSpec, TypeQuery } from "./definition";
 import type { ElementKernel } from "./definition";
 
@@ -13,6 +14,7 @@ export interface CompiledElement {
   readonly stateWidth: number;
   readonly kernel: ElementKernel;
   readonly dormant: boolean;
+  readonly accessRadius: number;
 }
 
 const normalizeField = (input: number | StateFieldSpec): StateFieldSpec => {
@@ -31,6 +33,7 @@ export class ElementRegistry {
   readonly kernels: ElementKernel[];
   readonly emptyId: number = 0;
   readonly stateStride: number;
+  readonly maxAccessRadius: number;
 
   private readonly definitions: readonly ElementDefinition[];
   private readonly idsByName = new Map<string, number>();
@@ -60,6 +63,7 @@ export class ElementRegistry {
       this.elements.push(compiled);
       this.kernels.push(compiled.kernel);
     });
+    this.maxAccessRadius = this.elements.reduce((radius, element) => Math.max(radius, element.accessRadius), 0);
   }
 
   private compile(definition: ElementDefinition, id: number): CompiledElement {
@@ -83,6 +87,22 @@ export class ElementRegistry {
       stateDefaults[slot] = spec.defaultValue;
     });
 
+    let accessRadius: number;
+    if (definition.accessRadius !== undefined) {
+      accessRadius = definition.accessRadius;
+    } else if (definition.kernel) {
+      accessRadius = EVENT_WINDOW_RADIUS;
+    } else if (definition.program) {
+      accessRadius = programAccessRadius(definition.program);
+    } else if (definition.behavior) {
+      accessRadius = EVENT_WINDOW_RADIUS;
+    } else {
+      accessRadius = 0;
+    }
+    if (!Number.isInteger(accessRadius) || accessRadius < 0 || accessRadius > EVENT_WINDOW_RADIUS) {
+      throw new Error(`${name} access radius must be an integer between 0 and ${EVENT_WINDOW_RADIUS}, received ${accessRadius}`);
+    }
+
     const behavior = definition.behavior;
     const compiledProgram = definition.program ? compileProgram(this, definition.program, definition, definition.programImplementation) : undefined;
     const kernel: ElementKernel =
@@ -105,6 +125,7 @@ export class ElementRegistry {
       stateWidth: stateDefaults.length,
       kernel,
       dormant: definition.dormant ?? (!behavior && !definition.kernel && !definition.program),
+      accessRadius,
     };
   }
 

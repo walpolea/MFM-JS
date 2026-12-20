@@ -6,6 +6,7 @@ export const Sand = defineElement({
   symbol: "SND",
   color: 0xffdd00,
   classes: ["SAND", "MOVABLE"],
+  accessRadius: 1,
   behavior: (self, ew) => {
     if (swap.down(ew) || swap.side(ew)) return;
     if (self.is("FLOATS")) {

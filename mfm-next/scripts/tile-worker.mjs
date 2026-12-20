@@ -12,7 +12,7 @@ const engine = new Engine({
   skipDormant: true,
 });
 
-const radius = 4;
+const radius = engine.registry.maxAccessRadius;
 const lockIdScratch = new Int32Array(8);
 const tiles = workerData.tiles;
 const tileWidths = Int32Array.from(tiles, (tile) => tile.x1 - tile.x0);

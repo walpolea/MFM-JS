@@ -44,7 +44,8 @@ const tileCellBases = Int32Array.from(tiles, (tile) => (tile.y0 + gridRadius) * 
 const uniformTileArea = tileAreas.every((area) => area === tileAreas[0]) ? tileAreas[0] : 0;
 const uniformTileAreaShift = uniformTileArea > 0 && (uniformTileArea & (uniformTileArea - 1)) === 0 ? 31 - Math.clz32(uniformTileArea) : -1;
 const totalTileAreaShift = (totalTileArea & (totalTileArea - 1)) === 0 ? 31 - Math.clz32(totalTileArea) : -1;
-const boundaryGuard = gridRadius * 2;
+const maxAccessRadius = engine.registry.maxAccessRadius;
+const guardByType = Int32Array.from(engine.registry.elements, (element) => element.accessRadius + maxAccessRadius);
 const layout = workerData.layout;
 const locks = workerData.locks;
 const control = workerData.control;
@@ -105,7 +106,8 @@ for (;;) {
     const localX = tileWidthShift >= 0 ? pick & (tileWidth - 1) : pick % tileWidth;
     const localY = tileWidthShift >= 0 ? pick >>> tileWidthShift : Math.floor(pick / tileWidth);
     const cell = tileCellBases[localTileIndex] + localY * paddedWidth + localX;
-    const dormant = dormantByType[types[cell]] === 1;
+    const probeType = types[cell];
+    const dormant = dormantByType[probeType] === 1;
     const executes = !dormant || !skipDormant;
 
     probes++;
@@ -113,12 +115,13 @@ for (;;) {
     if (!dormant) activeEvents++;
     if (!executes) continue;
 
+    const interiorGuard = guardByType[probeType];
     const nearVerticalBoundary =
-      (localX < boundaryGuard && tileX0s[localTileIndex] > 0) ||
-      (tileWidth - 1 - localX < boundaryGuard && tileX1s[localTileIndex] < layout.width);
+      (localX < interiorGuard && tileX0s[localTileIndex] > 0) ||
+      (tileWidth - 1 - localX < interiorGuard && tileX1s[localTileIndex] < layout.width);
     const nearHorizontalBoundary =
-      (localY < boundaryGuard && tileY0s[localTileIndex] > 0) ||
-      (tileHeights[localTileIndex] - 1 - localY < boundaryGuard && tileY1s[localTileIndex] < layout.height);
+      (localY < interiorGuard && tileY0s[localTileIndex] > 0) ||
+      (tileHeights[localTileIndex] - 1 - localY < interiorGuard && tileY1s[localTileIndex] < layout.height);
 
     if (!nearVerticalBoundary && !nearHorizontalBoundary) {
       random.state = centerRandomState;
@@ -129,7 +132,7 @@ for (;;) {
 
     const x = tileX0s[localTileIndex] + localX;
     const y = tileY0s[localTileIndex] + localY;
-    const lockCount = boundaryLockIds(layout, tiles[localTileIndex], x, y, gridRadius, lockIdScratch);
+    const lockCount = boundaryLockIds(layout, tiles[localTileIndex], x, y, maxAccessRadius, lockIdScratch);
     if (lockCount === 0) {
       random.state = centerRandomState;
       engine.executeEvent(cell);

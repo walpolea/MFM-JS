@@ -41,6 +41,7 @@ export interface ElementDefinition {
   readonly programImplementation?: "auto" | "interpreted";
   readonly kernel?: ElementKernel;
   readonly dormant?: boolean;
+  readonly accessRadius?: number;
 }
 
 export function defineElement<T extends ElementDefinition>(definition: T): T {

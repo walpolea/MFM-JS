@@ -9,6 +9,7 @@ export const SandKernel = defineElement({
   symbol: "SND",
   color: 0xffdd00,
   classes: ["SAND", "MOVABLE"],
+  accessRadius: 1,
   kernel: (runtime, cell) => {
     const grid = runtime.grid;
     const arrays = grid.arrays;

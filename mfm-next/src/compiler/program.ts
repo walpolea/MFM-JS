@@ -131,6 +131,46 @@ export type ProgramNode =
   | SequenceNode;
 export type ElementProgram = readonly ProgramNode[];
 
+function indexesAccessRadius(indexes: readonly number[]): number {
+  let radius = 0;
+  for (const index of indexes) {
+    const offset = WINDOW_OFFSETS[index];
+    if (!offset) return 4;
+    radius = Math.max(radius, Math.abs(offset.x), Math.abs(offset.y));
+  }
+  return radius;
+}
+
+export function programAccessRadius(nodes: readonly ProgramNode[]): number {
+  let radius = 0;
+  for (const node of nodes) {
+    switch (node.op) {
+      case "swap-any":
+      case "move-any":
+        radius = Math.max(radius, indexesAccessRadius(node.indexes));
+        break;
+      case "select-random":
+        radius = Math.max(radius, indexesAccessRadius(node.indexes), programAccessRadius(node.then));
+        break;
+      case "if-neighbor-count":
+        radius = Math.max(radius, indexesAccessRadius(node.indexes), programAccessRadius(node.then), programAccessRadius(node.else ?? []));
+        break;
+      case "if-self":
+      case "if-target":
+      case "if-self-state":
+        radius = Math.max(radius, programAccessRadius(node.then), programAccessRadius(node.else ?? []));
+        break;
+      case "chance":
+        radius = Math.max(radius, programAccessRadius(node.then));
+        break;
+      case "sequence":
+        radius = Math.max(radius, programAccessRadius(node.steps));
+        break;
+    }
+  }
+  return radius;
+}
+
 export const swapAny = (indexes: readonly number[], query?: TypeQuery, chance: number = 1): SwapAnyNode => ({
   op: "swap-any",
   indexes,

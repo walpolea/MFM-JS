@@ -24,6 +24,7 @@ import {
   moveAny,
   mutateTarget,
   neighborCount,
+  programAccessRadius,
   Res,
   Sand,
   SandProgram,
@@ -289,6 +290,62 @@ test("tile interiors beyond the event-window guard require no locks", () => {
   assert.equal(boundaryLockIds(layout, tile, tile.x0 + 7, tile.y0 + 32, 4, ids), 1);
   const locks = createTileLocks(layout, true);
   assert.equal(locks.length, layout.lockCount);
+});
+
+test("declarative programs certify exact access radii and imperative elements default conservatively", () => {
+  assert.equal(programAccessRadius(SandProgram.program), 1);
+  assert.equal(programAccessRadius(DRegProgram.program), 1);
+  assert.equal(programAccessRadius(WaterProgram.program), 4);
+  assert.equal(programAccessRadius([swapAny(EW.ADJACENT8WAY)]), 1);
+  assert.equal(programAccessRadius([moveAny(EW.LAYER3, "EMPTY")]), 3);
+
+  const certified = new Engine({ width: 4, height: 4, elements: [Empty, SandProgram, Res, DReg], seed: 1 }).registry;
+  assert.equal(certified.maxAccessRadius, 1);
+  assert.equal(certified.elements[certified.resolveType(Empty)].accessRadius, 0);
+  assert.equal(certified.elements[certified.resolveType(Res)].accessRadius, 1);
+  assert.equal(certified.elements[certified.resolveType(DReg)].accessRadius, 1);
+
+  const Uncertified = defineElement({
+    name: "UNCERTIFIED_PROBE",
+    behavior: () => {},
+  });
+  const mixed = new Engine({ width: 4, height: 4, elements: [Empty, SandProgram, Uncertified], seed: 1 }).registry;
+  assert.equal(mixed.elements[mixed.resolveType(Uncertified)].accessRadius, 4);
+  assert.equal(mixed.maxAccessRadius, 4);
+
+  assert.throws(
+    () => new Engine({ width: 4, height: 4, elements: [Empty, defineElement({ name: "BAD_RADIUS", accessRadius: 5, behavior: () => {} })], seed: 1 }),
+    /access radius/
+  );
+});
+
+test("radius-aware interior classification keeps foreign centers beyond conflict range", () => {
+  const layout = createTileGridLayout(40, 24, 16);
+  for (const guard of [1, 2, 5, 8]) {
+    for (const tile of layout.tiles) {
+      const width = tile.x1 - tile.x0;
+      const height = tile.y1 - tile.y0;
+      for (let y = tile.y0; y < tile.y1; y++) {
+        for (let x = tile.x0; x < tile.x1; x++) {
+          const localX = x - tile.x0;
+          const localY = y - tile.y0;
+          const nearVertical =
+            (localX < guard && tile.x0 > 0) ||
+            (width - 1 - localX < guard && tile.x1 < layout.width);
+          const nearHorizontal =
+            (localY < guard && tile.y0 > 0) ||
+            (height - 1 - localY < guard && tile.y1 < layout.height);
+          if (nearVertical || nearHorizontal) continue;
+          for (const foreign of layout.tiles) {
+            if (foreign.id === tile.id) continue;
+            const dx = x < foreign.x0 ? foreign.x0 - x : x >= foreign.x1 ? x - foreign.x1 + 1 : 0;
+            const dy = y < foreign.y0 ? foreign.y0 - y : y >= foreign.y1 ? y - foreign.y1 + 1 : 0;
+            assert.ok(Math.max(dx, dy) > guard, `interior (${x},${y}) guard ${guard} too close to tile ${foreign.id}`);
+          }
+        }
+      }
+    }
+  }
 });
 
 

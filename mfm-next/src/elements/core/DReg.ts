@@ -11,6 +11,7 @@ export const DReg = defineElement({
     pDREG_DESTROY: u32(10),
     pANY_DESTROY: u32(100),
   },
+  accessRadius: 1,
   behavior: (self, ew) => {
     const neighbor = ew.firstRandom(EW.ADJACENT4WAY);
     if (neighbor < 0) return;

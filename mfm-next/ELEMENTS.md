@@ -56,6 +56,7 @@ Fields:
 | `behavior` | Imperative JavaScript behavior fallback. |
 | `kernel` | Expert numeric kernel. |
 | `dormant` | Explicitly override automatic dormancy detection. |
+| `accessRadius` | Optional certified maximum event-window read/write distance (0–4). Declarative `program` elements are analyzed automatically; imperative `behavior`/`kernel` elements default conservatively to radius 4. Certify a smaller honest radius to shrink tile-boundary locking zones in parallel execution—an incorrect certification is a thread-safety bug. |
 
 Every element type is addressable by its own type name in string queries, and merely registering a type does not allocate one of the 32 dynamic classification bits for that name. However, declarative compilation currently allocates a classification bit for each distinct string query it compiles, including type-name strings. Prefer element definitions for exact identity; they are clearer and avoid that bit pressure. Additional entries in `classes` are OR-ed into the initial classification bits.
 
