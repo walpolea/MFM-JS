@@ -457,6 +457,7 @@ async function benchHybrid() {
   }
 
   const hybrid = await GpuHybridEngine.create({ width, height, elements, seed: 5 });
+  (window as unknown as { debugHybrid: GpuHybridEngine }).debugHybrid = hybrid;
   hybrid.uploadScene(types);
   await hybrid.runHybridEpochs(3);
 
@@ -469,10 +470,27 @@ async function benchHybrid() {
   const seconds = (performance.now() - start) / 1000;
   const eps = epochs / seconds;
   log(`hybrid (20 imperative dreg in dense sand): ${eps.toFixed(0)} epochs/sec -> ${((eps * width * height) / 1e6).toFixed(0)}M events/sec`);
+  // bisection: measure with individual stages disabled (physics-breaking, measurement only)
+  for (const stage of ["writeback", "corridorDownload", "gpuRound"] as const) {
+    const h2 = await GpuHybridEngine.create({ width, height, elements, seed: 5 });
+    h2.uploadScene(types);
+    h2.debugDisable[stage] = true;
+    await h2.runHybridEpochs(2);
+    const s2 = performance.now();
+    let e2 = 0;
+    while (performance.now() - s2 < 1500) {
+      await h2.runHybridEpochs(5);
+      e2 += 5;
+    }
+    const eps2 = e2 / ((performance.now() - s2) / 1000);
+    log(`  bisect no-${stage}: ${eps2.toFixed(0)} epochs/sec`);
+    h2.destroy();
+  }
+
   const tm = hybrid.epochTiming;
   const n = Math.max(1, tm.epochs);
   log(`  epoch phase ms: typesDl ${(tm.downloadTypes / n).toFixed(1)} scan ${(tm.scan / n).toFixed(1)} corrDl ${(tm.downloadCorridors / n).toFixed(1)} populate ${(tm.populate / n).toFixed(1)} sweep ${(tm.sweep / n).toFixed(1)} writeback ${(tm.writeback / n).toFixed(1)}`);
-  hybrid.destroy();
+  // intentionally not destroyed: exposed as window.debugHybrid for interactive analysis
 
   // pure-cpu reference for comparison
   const engine = new Engine({ width, height, elements, seed: 5, activeOnly: false });
@@ -492,11 +510,11 @@ async function benchHybrid() {
       log("WebGPU NOT available");
       return;
     }
-    if (!location.search.includes("benchonly")) {
+    if (!location.search.includes("benchonly") && !location.search.includes("hybridonly")) {
       await validate();
       await validateHybrid();
     }
-    await bench();
+    if (!location.search.includes("hybridonly")) await bench();
     await benchHybrid();
     log("== done ==");
   } catch (error) {

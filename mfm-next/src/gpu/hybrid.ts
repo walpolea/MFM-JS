@@ -3,6 +3,45 @@ import { Engine } from "../core/engine";
 import { ElementRegistry } from "../core/registry";
 import { GpuEngine } from "./engine";
 
+
+/**
+ * WGSL stream compaction: appends the flat cell index of every imperative-typed
+ * cell to a growable output list with an atomic counter. Replaces the full-grid
+ * type download + CPU scan with a tiny payload.
+ */
+const SCAN_SHADER = `
+struct ScanOut {
+  count: atomic<u32>,
+  positions: array<u32>,
+}
+struct ScanParams {
+  mask: u32,
+  cells: u32,
+  pad0: u32,
+  pad1: u32,
+}
+@group(0) @binding(0) var<storage, read> typesIn: array<u32>;
+@group(0) @binding(1) var<storage, read_write> outbuf: ScanOut;
+@group(0) @binding(2) var<uniform> params: ScanParams;
+
+@compute @workgroup_size(256)
+fn scanMain(@builtin(global_invocation_id) gid: vec3u) {
+  var i = gid.x;
+  let total = 256u * 512u;
+  while (i < params.cells) {
+    let t = typesIn[i];
+    if (t < 32u && ((1u << t) & params.mask) != 0u) {
+      let slot = atomicAdd(&outbuf.count, 1u);
+      outbuf.positions[slot] = i;
+    }
+    i = i + total;
+  }
+}
+`;
+
+/** Positions downloaded in the first scan window; overflow takes extra copies. */
+const SCAN_WINDOW = 16384;
+
 export interface GpuHybridEngineOptions {
   readonly width: number;
   readonly height: number;
@@ -54,13 +93,16 @@ export class GpuHybridEngine {
 
   private readonly radius: number;
   private readonly imperativeLookup: Uint8Array;
-  private readonly scratchTypes: Uint32Array;
-  private readonly scratchAges: Uint32Array;
-  private readonly scratchStates: Float32Array;
   private rng: number;
   private readonly stagingTypes: GPUBuffer;
   private readonly stagingAges: GPUBuffer;
   private readonly stagingStates: GPUBuffer;
+  private readonly scanOutBuffer: GPUBuffer;
+  private readonly scanStaging: GPUBuffer;
+  private readonly scanUniform: GPUBuffer;
+  private scanPipeline!: GPUComputePipeline;
+  private scanBindGroup!: GPUBindGroup;
+  private imperativeMask: number = 0;
 
   private constructor(options: GpuHybridEngineOptions, gpu: GpuEngine) {
     this.width = options.width;
@@ -85,10 +127,6 @@ export class GpuHybridEngine {
     }
     this.imperativeTypes = imperative;
     this.imperativeLookup = new Uint8Array(64);
-    const totalCells = this.width * this.height;
-    this.scratchTypes = new Uint32Array(totalCells);
-    this.scratchAges = new Uint32Array(totalCells);
-    this.scratchStates = new Float32Array(totalCells * this.registry.stateStride);
     for (const id of imperative) this.imperativeLookup[id] = 1;
 
     const cells = this.width * this.height;
@@ -99,6 +137,36 @@ export class GpuHybridEngine {
     this.stagingStates = device.createBuffer({
       size: cells * stride * 4,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+
+    // scan pipeline: compaction of imperative positions into a small output list
+    let mask = 0;
+    for (const id of imperative) {
+      if (id < 32) mask |= 1 << id;
+    }
+    this.imperativeMask = mask >>> 0;
+    this.scanOutBuffer = device.createBuffer({
+      size: 16 + cells * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    });
+    this.scanStaging = device.createBuffer({
+      size: 4 + SCAN_WINDOW * 4,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+    this.scanUniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.scanUniform, 0, new Uint32Array([this.imperativeMask, cells, 0, 0]));
+    const scanModule = device.createShaderModule({ code: SCAN_SHADER });
+    this.scanPipeline = device.createComputePipeline({
+      layout: "auto",
+      compute: { module: scanModule, entryPoint: "scanMain" },
+    });
+    this.scanBindGroup = device.createBindGroup({
+      layout: this.scanPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.gpu.typesBuffer } },
+        { binding: 1, resource: { buffer: this.scanOutBuffer } },
+        { binding: 2, resource: { buffer: this.scanUniform } },
+      ],
     });
   }
 
@@ -172,7 +240,7 @@ export class GpuHybridEngine {
     // no explicit synchronization: the sweep's download copy is queue-ordered
     // after these compute passes, and when there is no sweep the next epoch's
     // passes are equally ordered. pipelining is preserved across epochs.
-    this.gpu.submitEpochs(1);
+    if (!this.debugDisable.gpuRound) this.gpu.submitEpochs(1);
   }
 
   /**
@@ -181,135 +249,166 @@ export class GpuHybridEngine {
    * and zero sweeps.
    */
   public epochTiming = { downloadTypes: 0, scan: 0, downloadCorridors: 0, populate: 0, sweep: 0, writeback: 0, epochs: 0 };
+  /** measurement-only stage disables for performance bisection; all break physics */
+  public debugDisable = { writeback: false, corridorDownload: false, events: false, gpuRound: false };
 
   private async runCpuSweep(): Promise<number> {
     if (this.imperativeTypes.size === 0) return 0;
     const t0 = performance.now();
-
-    // single round trip: copy all three full arrays in one encoder, then one
-    // mapAsync batch. readback latency dominates small payloads, while bandwidth
-    // is cheap on this class of hardware, so one large download beats two small
-    // serialized round trips. the copies are queue-ordered after the compute
-    // passes, so their completion implies the gpu round finished.
     const device = this.gpu.device;
     const cells = this.width * this.height;
     const stride = this.registry.stateStride;
-    const typesBytes = cells * 4;
-    const agesBytes = cells * 4;
-    const statesBytes = cells * stride * 4;
+    void cells;
 
-    const encoder = device.createCommandEncoder();
-    encoder.copyBufferToBuffer(this.gpu.typesBuffer, 0, this.stagingTypes, 0, typesBytes);
-    encoder.copyBufferToBuffer(this.gpu.agesBuffer, 0, this.stagingAges, 0, agesBytes);
-    encoder.copyBufferToBuffer(this.gpu.statesBuffer, 0, this.stagingStates, 0, statesBytes);
-    device.queue.submit([encoder.finish()]);
+    // phase 1: gpu stream compaction of imperative positions. the counter zeroing
+    // writeBuffer, scan dispatch, and staging copy are all queue-ordered after the
+    // declarative compute rounds, so mapAsync completion implies everything landed.
+    device.queue.writeBuffer(this.scanOutBuffer, 0, new Uint32Array(4)); // zero count + first slots
+    const scanEncoder = device.createCommandEncoder();
+    const scanPass = scanEncoder.beginComputePass();
+    scanPass.setPipeline(this.scanPipeline);
+    scanPass.setBindGroup(0, this.scanBindGroup);
+    scanPass.dispatchWorkgroups(512);
+    scanPass.end();
+    scanEncoder.copyBufferToBuffer(this.scanOutBuffer, 0, this.scanStaging, 0, 4 + SCAN_WINDOW * 4);
+    device.queue.submit([scanEncoder.finish()]);
+    await this.scanStaging.mapAsync(GPUMapMode.READ);
+    const scanView = new Uint32Array(this.scanStaging.getMappedRange().slice(0));
+    this.scanStaging.unmap();
+
+    const found = scanView[0];
+    const positions: number[] = [];
+    const firstWindow = Math.min(found, SCAN_WINDOW);
+    for (let i = 0; i < firstWindow; i++) positions.push(scanView[1 + i]);
+    // overflow path: rare, heavy imperative scenes — download remaining windows
+    let fetched = firstWindow;
+    while (fetched < found) {
+      const chunk = Math.min(found - fetched, SCAN_WINDOW);
+      const extraEncoder = device.createCommandEncoder();
+      extraEncoder.copyBufferToBuffer(this.scanOutBuffer, 4 + fetched * 4, this.scanStaging, 0, chunk * 4);
+      device.queue.submit([extraEncoder.finish()]);
+      await this.scanStaging.mapAsync(GPUMapMode.READ);
+      const extra = new Uint32Array(this.scanStaging.getMappedRange().slice(0, chunk * 4));
+      this.scanStaging.unmap();
+      for (let i = 0; i < chunk; i++) positions.push(extra[i]);
+      fetched += chunk;
+    }
+    // deterministic ascending order: the atomic scan order is nondeterministic,
+    // and sorting keeps replica statistics comparable across runs and engines
+    positions.sort((a, b) => a - b);
+    const t1 = performance.now();
+    if (positions.length === 0) {
+      const tm = this.epochTiming;
+      tm.downloadTypes += t1 - t0;
+      tm.epochs++;
+      return 0;
+    }
+    const corridors = this.debugDisable.corridorDownload ? [] : this.buildCorridors(positions);
+    const t2 = performance.now();
+
+    // phase 2: corridor types+ages+states, compacted row-by-row into one download
+    interface RowSegment { corridor: Corridor; y: number; x0: number; rowLen: number; compactOffset: number }
+    const segments: RowSegment[] = [];
+    let cursor = 0;
+    for (const corridor of corridors) {
+      for (let y = corridor.y0; y < corridor.y1; y++) {
+        segments.push({ corridor, y, x0: corridor.x0, rowLen: corridor.x1 - corridor.x0, compactOffset: cursor });
+        cursor += corridor.x1 - corridor.x0;
+      }
+    }
+    const totalCells = cursor;
+    const dlEncoder = device.createCommandEncoder();
+    for (const segment of segments) {
+      const rowStart = segment.y * this.width + segment.x0;
+      dlEncoder.copyBufferToBuffer(this.gpu.typesBuffer, rowStart * 4, this.stagingTypes, segment.compactOffset * 4, segment.rowLen * 4);
+      dlEncoder.copyBufferToBuffer(this.gpu.agesBuffer, rowStart * 4, this.stagingAges, segment.compactOffset * 4, segment.rowLen * 4);
+      dlEncoder.copyBufferToBuffer(this.gpu.statesBuffer, rowStart * stride * 4, this.stagingStates, segment.compactOffset * stride * 4, segment.rowLen * stride * 4);
+    }
+    device.queue.submit([dlEncoder.finish()]);
     await Promise.all([
       this.stagingTypes.mapAsync(GPUMapMode.READ),
       this.stagingAges.mapAsync(GPUMapMode.READ),
       this.stagingStates.mapAsync(GPUMapMode.READ),
     ]);
-    // copy into reusable scratch before unmapping; scan reads scratchTypes
-    this.scratchTypes.set(new Uint32Array(this.stagingTypes.getMappedRange()));
-    this.scratchAges.set(new Uint32Array(this.stagingAges.getMappedRange()));
-    this.scratchStates.set(new Float32Array(this.stagingStates.getMappedRange()));
+    const typesView = new Uint32Array(this.stagingTypes.getMappedRange().slice(0, totalCells * 4));
+    const agesView = new Uint32Array(this.stagingAges.getMappedRange().slice(0, totalCells * 4));
+    const statesView = new Float32Array(this.stagingStates.getMappedRange().slice(0, totalCells * stride * 4));
     this.stagingTypes.unmap();
     this.stagingAges.unmap();
     this.stagingStates.unmap();
-    const t1 = performance.now();
-    const positions: number[] = [];
-    const scratchTypes = this.scratchTypes;
-    const lookup = this.imperativeLookup;
-    for (let i = 0; i < cells; i++) {
-      if (scratchTypes[i] < 64 && lookup[scratchTypes[i]] === 1) positions.push(i);
-    }
-    if (positions.length === 0) return 0;
-    const t2 = performance.now();
-
-    const corridors = this.buildCorridors(positions);
-
-    const tm0 = this.epochTiming;
-    tm0.downloadTypes += t1 - t0; tm0.scan += t2 - t1;
-    return this.sweepCorridors(positions, corridors, t2);
-  }
-
-  private sweepCorridors(positions: number[], corridors: Corridor[], t2: number): number {
-    const device = this.gpu.device;
-    const stride = this.registry.stateStride;
     const t3 = performance.now();
 
-    // populate CPU arrays within corridors directly from the full-grid scratch
+    // populate CPU arrays within corridors
     const grid = this.cpu.grid;
     const arrays = grid.arrays;
     const cpuStride = grid.stateStride;
-    const scratchTypes = this.scratchTypes;
-    const scratchAges = this.scratchAges;
-    const scratchStates = this.scratchStates;
-    for (const corridor of corridors) {
-      for (let y = corridor.y0; y < corridor.y1; y++) {
-        for (let x = corridor.x0; x < corridor.x1; x++) {
-          const gi = y * this.width + x;
-          const cell = grid.coordinateToIndex(x, y);
-          const type = scratchTypes[gi];
-          if (arrays.types[cell] !== type) {
-            const element = this.registry.elements[type];
-            arrays.colors[cell] = (element?.color ?? 0) >>> 0;
-            arrays.classBits[cell] = element?.initialClassBits ?? 0;
-          }
-          arrays.types[cell] = type;
-          arrays.ages[cell] = scratchAges[gi];
-          const cpuBase = cell * cpuStride;
-          const gpuBase = gi * stride;
-          for (let slot = 0; slot < stride; slot++) {
-            arrays.state[cpuBase + slot] = scratchStates[gpuBase + slot];
-          }
+    for (const segment of segments) {
+      for (let i = 0; i < segment.rowLen; i++) {
+        const x = segment.x0 + i;
+        const cell = grid.coordinateToIndex(x, segment.y);
+        const compact = segment.compactOffset + i;
+        const type = typesView[compact];
+        if (arrays.types[cell] !== type) {
+          const element = this.registry.elements[type];
+          arrays.colors[cell] = (element?.color ?? 0) >>> 0;
+          arrays.classBits[cell] = element?.initialClassBits ?? 0;
+        }
+        arrays.types[cell] = type;
+        arrays.ages[cell] = agesView[compact];
+        const cpuBase = cell * cpuStride;
+        const gpuBase = compact * stride;
+        for (let slot = 0; slot < stride; slot++) {
+          arrays.state[cpuBase + slot] = statesView[gpuBase + slot];
         }
       }
     }
-
     const t4 = performance.now();
+
     // probe imperative positions in random order
     const probeOrder: { x: number; y: number }[] = positions.map((pos) => ({ x: pos % this.width, y: Math.floor(pos / this.width) }));
     for (let i = probeOrder.length - 1; i > 0; i--) {
       const j = this.nextRandom() % (i + 1);
       [probeOrder[i], probeOrder[j]] = [probeOrder[j], probeOrder[i]];
     }
-    for (const { x, y } of probeOrder) {
+    for (const { x, y } of this.debugDisable.events ? [] : probeOrder) {
       const cell = grid.coordinateToIndex(x, y);
       if (this.imperativeTypes.has(arrays.types[cell])) {
         this.cpu.executeEvent(cell);
       }
     }
-
     const t5 = performance.now();
+
     // write corridor cells back; uploads are queue-ordered so no wait needed —
     // the next epoch's compute passes naturally execute after these writes land
-    for (const corridor of corridors) {
-      const rowLen = corridor.x1 - corridor.x0;
-      for (let y = corridor.y0; y < corridor.y1; y++) {
-        const typeRow = new Uint32Array(rowLen);
-        const ageRow = new Uint32Array(rowLen);
-        const stateRow = new Float32Array(rowLen * stride);
-        for (let i = 0; i < rowLen; i++) {
-          const x = corridor.x0 + i;
-          const cell = grid.coordinateToIndex(x, y);
-          typeRow[i] = arrays.types[cell];
-          ageRow[i] = arrays.ages[cell];
-          const cpuBase = cell * cpuStride;
-          for (let slot = 0; slot < stride; slot++) {
-            stateRow[i * stride + slot] = arrays.state[cpuBase + slot];
-          }
+    for (const segment of this.debugDisable.writeback ? [] : segments) {
+      const typeRow = new Uint32Array(segment.rowLen);
+      const ageRow = new Uint32Array(segment.rowLen);
+      const stateRow = new Float32Array(segment.rowLen * stride);
+      for (let i = 0; i < segment.rowLen; i++) {
+        const x = segment.x0 + i;
+        const cell = grid.coordinateToIndex(x, segment.y);
+        typeRow[i] = arrays.types[cell];
+        ageRow[i] = arrays.ages[cell];
+        const cpuBase = cell * cpuStride;
+        for (let slot = 0; slot < stride; slot++) {
+          stateRow[i * stride + slot] = arrays.state[cpuBase + slot];
         }
-        const rowStart = y * this.width + corridor.x0;
-        device.queue.writeBuffer(this.gpu.typesBuffer, rowStart * 4, typeRow);
-        device.queue.writeBuffer(this.gpu.agesBuffer, rowStart * 4, ageRow);
-        device.queue.writeBuffer(this.gpu.statesBuffer, rowStart * stride * 4, stateRow);
       }
+      const rowStart = segment.y * this.width + segment.x0;
+      device.queue.writeBuffer(this.gpu.typesBuffer, rowStart * 4, typeRow);
+      device.queue.writeBuffer(this.gpu.agesBuffer, rowStart * 4, ageRow);
+      device.queue.writeBuffer(this.gpu.statesBuffer, rowStart * stride * 4, stateRow);
     }
-
     const t6 = performance.now();
+
     const tm = this.epochTiming;
+    tm.downloadTypes += t1 - t0;
+    tm.scan += t2 - t1;
     tm.downloadCorridors += t3 - t2;
-    tm.populate += t4 - t3; tm.sweep += t5 - t4; tm.writeback += t6 - t5; tm.epochs++;
+    tm.populate += t4 - t3;
+    tm.sweep += t5 - t4;
+    tm.writeback += t6 - t5;
+    tm.epochs++;
     return positions.length;
   }
 
