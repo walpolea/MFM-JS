@@ -168,7 +168,8 @@ export class Engine {
     const type = this.grid.arrays.types[cell];
     this.runtime.reset(cell);
     this.grid.arrays.ages[cell]++;
-    this.registry.kernels[type](this.runtime, cell);
+    const kernels = this.grid.windowInterior[cell] === 1 ? this.registry.interiorKernels : this.registry.kernels;
+    kernels[type](this.runtime, cell);
   }
 
   interiorColors(target?: Uint32Array): Uint32Array {

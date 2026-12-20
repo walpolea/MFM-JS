@@ -49,6 +49,7 @@ export class NumericGrid {
   readonly paddedHeight: number;
   readonly length: number;
   readonly centers: Uint32Array;
+  readonly windowInterior: Uint8Array;
   readonly arrays: GridArrays;
   readonly windowCellOffsets: Int32Array;
   activeCount: number = 0;
@@ -72,12 +73,15 @@ export class NumericGrid {
     this.centers = new Uint32Array(width * height);
     this.swapStateScratch = new Float64Array(stateStride);
 
+    this.windowInterior = new Uint8Array(this.length);
     let ordinal = 0;
     for (let y = 0; y < height; y++) {
+      const interiorY = y >= radius && y < height - radius;
       for (let x = 0; x < width; x++) {
         const cell = this.coordinateToIndex(x, y);
         this.centers[ordinal++] = cell;
         this.arrays.valid[cell] = 1;
+        if (interiorY && x >= radius && x < width - radius) this.windowInterior[cell] = 1;
       }
     }
 

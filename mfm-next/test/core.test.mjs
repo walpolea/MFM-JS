@@ -760,6 +760,45 @@ test("generated and interpreted sand programs produce identical deterministic tr
   }
 });
 
+test("interior kernel variants match interpreted execution across edges and interior", () => {
+  const InterpretedSandProgram = defineElement({
+    ...SandProgram,
+    name: "SAND_PROGRAM_INTERIOR_INTERPRETED",
+    programImplementation: "interpreted",
+  });
+  const fastEngine = new Engine({ width: 24, height: 24, elements: [Empty, SandProgram, WaterProgram], seed: 77 });
+  const interpretedEngine = new Engine({ width: 24, height: 24, elements: [Empty, InterpretedSandProgram, WaterProgram], seed: 77 });
+  const fastId = fastEngine.resolve(SandProgram);
+  assert.notEqual(fastEngine.registry.kernels[fastId], fastEngine.registry.interiorKernels[fastId]);
+
+  for (let y = 0; y < 24; y++) {
+    for (let x = 0; x < 24; x++) {
+      if ((x * 5 + y * 3) % 9 < 3) {
+        fastEngine.paint(x, y, SandProgram);
+        interpretedEngine.paint(x, y, InterpretedSandProgram);
+      } else if ((x * 2 + y * 7) % 13 < 2) {
+        fastEngine.paint(x, y, WaterProgram);
+        interpretedEngine.paint(x, y, WaterProgram);
+      }
+    }
+  }
+
+  let interiorEvents = 0;
+  for (const cell of fastEngine.grid.centers) interiorEvents += fastEngine.grid.windowInterior[cell];
+  assert.ok(interiorEvents > 0, "test grid must contain window-interior centers");
+  assert.ok(interiorEvents < 24 * 24, "test grid must contain edge centers");
+
+  for (let round = 0; round < 4; round++) {
+    fastEngine.stepProbes(24 * 24);
+    interpretedEngine.stepProbes(24 * 24);
+    for (let yy = 0; yy < 24; yy++) {
+      for (let xx = 0; xx < 24; xx++) {
+        assert.equal(interpretedEngine.typeAt(xx, yy), fastEngine.typeAt(xx, yy), `round ${round} at ${xx},${yy}`);
+      }
+    }
+  }
+});
+
 test("generated aggregate kernels match interpreted deterministic trajectories", () => {
   const definitions = (programImplementation) => {
     const Mover = defineElement({

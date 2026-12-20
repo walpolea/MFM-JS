@@ -1,4 +1,4 @@
-import { compileProgram, programAccessRadius } from "../compiler/program";
+import { compileProgramVariants, programAccessRadius } from "../compiler/program";
 import { EVENT_WINDOW_RADIUS } from "./offsets";
 import { ElementDefinition, ElementInput, StateFieldSpec, TypeQuery } from "./definition";
 import type { ElementKernel } from "./definition";
@@ -13,6 +13,7 @@ export interface CompiledElement {
   readonly stateDefaults: readonly number[];
   readonly stateWidth: number;
   readonly kernel: ElementKernel;
+  readonly interiorKernel: ElementKernel;
   readonly dormant: boolean;
   readonly accessRadius: number;
 }
@@ -31,6 +32,7 @@ const normalizeField = (input: number | StateFieldSpec): StateFieldSpec => {
 export class ElementRegistry {
   readonly elements: CompiledElement[];
   readonly kernels: ElementKernel[];
+  readonly interiorKernels: ElementKernel[];
   readonly emptyId: number = 0;
   readonly stateStride: number;
   readonly maxAccessRadius: number;
@@ -50,6 +52,7 @@ export class ElementRegistry {
     this.definitions = definitions;
     this.elements = [];
     this.kernels = [];
+    this.interiorKernels = [];
 
     definitions.forEach((definition, id) => {
       const name = definition.name.toUpperCase();
@@ -62,6 +65,7 @@ export class ElementRegistry {
       const compiled = this.compile(definition, id);
       this.elements.push(compiled);
       this.kernels.push(compiled.kernel);
+      this.interiorKernels.push(compiled.interiorKernel);
     });
     this.maxAccessRadius = this.elements.reduce((radius, element) => Math.max(radius, element.accessRadius), 0);
   }
@@ -104,15 +108,14 @@ export class ElementRegistry {
     }
 
     const behavior = definition.behavior;
-    const compiledProgram = definition.program ? compileProgram(this, definition.program, definition, definition.programImplementation) : undefined;
-    const kernel: ElementKernel =
-      definition.kernel ??
-      compiledProgram ??
-      (behavior
-        ? (runtime) => {
-            behavior(runtime.self, runtime.ew, runtime);
-          }
-        : () => {});
+    const compiledProgram = definition.program ? compileProgramVariants(this, definition.program, definition, definition.programImplementation) : undefined;
+    const behaviorKernel: ElementKernel | undefined = behavior
+      ? (runtime) => {
+          behavior(runtime.self, runtime.ew, runtime);
+        }
+      : undefined;
+    const kernel: ElementKernel = definition.kernel ?? compiledProgram?.kernel ?? behaviorKernel ?? (() => {});
+    const interiorKernel: ElementKernel = definition.kernel ?? compiledProgram?.interiorKernel ?? behaviorKernel ?? (() => {});
 
     return {
       id,
@@ -124,6 +127,7 @@ export class ElementRegistry {
       stateDefaults,
       stateWidth: stateDefaults.length,
       kernel,
+      interiorKernel,
       dormant: definition.dormant ?? (!behavior && !definition.kernel && !definition.program),
       accessRadius,
     };

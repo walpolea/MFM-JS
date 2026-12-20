@@ -646,6 +646,7 @@ interface FastEmitContext {
   hoisted: string[];
   typeMetadataHoisted: boolean;
   nonselfTargets: Set<string>;
+  assumeValid: boolean;
 }
 
 function fastNumberLiteral(value: number): string {
@@ -757,9 +758,10 @@ function emitFastChooseTarget(
   const body = indentFastSource(emitBody(selectedTargetVariable), "    ");
 
   if (indexes.length === 1) {
+    const validGuard = context.assumeValid ? "" : `valid[${selectedTargetVariable}] === 1 && `;
     return `{
   const ${selectedTargetVariable} = ${fastWindowCellExpression("cell", indexes[0])};
-  if (valid[${selectedTargetVariable}] === 1 && (${matcher(selectedTargetVariable)})) {
+  if (${validGuard}(${matcher(selectedTargetVariable)})) {
 ${body}
   }
 }`;
@@ -773,7 +775,7 @@ ${body}
       `  const ${candidateVariables[position]} = ${fastWindowCellExpression("cell", index)};`
     ).join("\n");
     const counts = indexes.map((_, position) =>
-      `  if (valid[${candidateVariables[position]}] === 1 && (${matcher(candidateVariables[position])})) {
+      `  if (${context.assumeValid ? "" : `valid[${candidateVariables[position]}] === 1 && `}(${matcher(candidateVariables[position])})) {
     ${countVariable}++;
     matchMask${id} |= ${1 << position};
   }`
@@ -803,7 +805,7 @@ ${body}
   let ${countVariable} = 0;
   for (let ${iterationVariable} = 0; ${iterationVariable} < ${indexesVariable}.length; ${iterationVariable}++) {
     const ${candidateVariable} = cell + offsets[${indexesVariable}[${iterationVariable}]];
-    if (valid[${candidateVariable}] !== 1 || !(${matcher(candidateVariable)})) continue;
+    if (${context.assumeValid ? "" : `valid[${candidateVariable}] !== 1 || `}!(${matcher(candidateVariable)})) continue;
     ${countVariable}++;
     if (random.nextFloat() < 1 / ${countVariable}) ${targetIndexVariable} = ${indexesVariable}[${iterationVariable}];
   }
@@ -1062,7 +1064,7 @@ function emitFastNeighborCount(node: IfNeighborCountNode, context: FastEmitConte
     countingSource = node.indexes.map((index, position) => {
       const neighborVariable = `neighbor${id}_${position}`;
       return `  const ${neighborVariable} = ${fastWindowCellExpression("cell", index)};
-  if (valid[${neighborVariable}] === 1 && (${matcher(neighborVariable)})) ${countVariable}++;`;
+  if (${context.assumeValid ? "" : `valid[${neighborVariable}] === 1 && `}(${matcher(neighborVariable)})) ${countVariable}++;`;
     }).join("\n");
   } else {
     const indexesVariable = `neighborIndexes${id}`;
@@ -1071,7 +1073,7 @@ function emitFastNeighborCount(node: IfNeighborCountNode, context: FastEmitConte
     context.hoisted.push(`const ${indexesVariable} = Int32Array.from(${JSON.stringify([...node.indexes])});`);
     countingSource = `  for (let ${iterationVariable} = 0; ${iterationVariable} < ${indexesVariable}.length; ${iterationVariable}++) {
     const ${neighborVariable} = cell + offsets[${indexesVariable}[${iterationVariable}]];
-    if (valid[${neighborVariable}] === 1 && (${matcher(neighborVariable)})) ${countVariable}++;
+    if (${context.assumeValid ? "" : `valid[${neighborVariable}] === 1 && `}(${matcher(neighborVariable)})) ${countVariable}++;
   }`;
   }
 
@@ -1164,7 +1166,7 @@ changed = true;`;
       if (fastTargetIsBound(targetVariable) && fastTargetIsNonself(context, targetVariable)) return swapBody;
       const guard = fastTargetIsBound(targetVariable)
         ? `if (${targetVariable} !== cell) {`
-        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {`;
+        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell${context.assumeValid ? "" : ` && valid[${targetVariable}] === 1`}) {`;
       return `${guard}
 ${indentFastSource(swapBody, "  ")}
 }`;
@@ -1176,7 +1178,7 @@ changed = true;`;
       if (fastTargetIsBound(targetVariable) && fastTargetIsNonself(context, targetVariable)) return moveBody;
       const guard = fastTargetIsBound(targetVariable)
         ? `if (${targetVariable} !== cell) {`
-        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {`;
+        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell${context.assumeValid ? "" : ` && valid[${targetVariable}] === 1`}) {`;
       return `${guard}
 ${indentFastSource(moveBody, "  ")}
 }`;
@@ -1201,11 +1203,16 @@ ${indentFastSource(destroyBody, "  ")}
   }
 }
 
-function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNode[], owner?: ElementDefinition): ElementKernel | undefined {
+interface FastProgramResult {
+  readonly kernel: ElementKernel;
+  readonly usesValid: boolean;
+}
+
+function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNode[], owner: ElementDefinition | undefined, assumeValid: boolean): FastProgramResult | undefined {
   if (!nodes.every(fastNodeSupported)) return undefined;
 
   try {
-    const context: FastEmitContext = { registry, owner, nextId: 0, hoisted: [], typeMetadataHoisted: false, nonselfTargets: new Set() };
+    const context: FastEmitContext = { registry, owner, nextId: 0, hoisted: [], typeMetadataHoisted: false, nonselfTargets: new Set(), assumeValid };
     const body = emitFastChain(nodes, context, "rootTarget");
     const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(body);
     const declarations = [
@@ -1238,10 +1245,36 @@ ${indentFastSource(body, "  ")}
       write: typeof writeType,
       emptyType: number
     ) => ElementKernel;
-    return factory(swapCells, copyCell, writeType, registry.emptyId);
+    return { kernel: factory(swapCells, copyCell, writeType, registry.emptyId), usesValid: uses("valid") };
   } catch {
     return undefined;
   }
+}
+
+export interface ProgramKernelVariants {
+  readonly kernel: ElementKernel;
+  readonly interiorKernel: ElementKernel;
+}
+
+export function compileProgramVariants(
+  registry: ElementRegistry,
+  program: ElementProgram,
+  owner?: ElementDefinition,
+  implementation: "auto" | "interpreted" = "auto"
+): ProgramKernelVariants {
+  if (implementation === "auto") {
+    const fast = compileFastProgram(registry, program, owner, false);
+    if (fast) {
+      if (!fast.usesValid) return { kernel: fast.kernel, interiorKernel: fast.kernel };
+      const interior = compileFastProgram(registry, program, owner, true);
+      return { kernel: fast.kernel, interiorKernel: interior?.kernel ?? fast.kernel };
+    }
+  }
+  const nodes = compileProgramNodes(registry, program, owner);
+  const kernel: ElementKernel = (runtime, cell) => {
+    runCompiledNodes(nodes, runtime, cell, -1);
+  };
+  return { kernel, interiorKernel: kernel };
 }
 
 export function compileProgram(
@@ -1250,10 +1283,5 @@ export function compileProgram(
   owner?: ElementDefinition,
   implementation: "auto" | "interpreted" = "auto"
 ): ElementKernel {
-  const fastKernel = implementation === "auto" ? compileFastProgram(registry, program, owner) : undefined;
-  if (fastKernel) return fastKernel;
-  const nodes = compileProgramNodes(registry, program, owner);
-  return (runtime, cell) => {
-    runCompiledNodes(nodes, runtime, cell, -1);
-  };
+  return compileProgramVariants(registry, program, owner, implementation).kernel;
 }
