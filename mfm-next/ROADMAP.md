@@ -13,7 +13,7 @@ Already implemented:
 - continuous persistent-tile worker scheduling with boundary locking, including rectangular tile dimensions
 - global and per-tile AER measurement in the browser demo
 - sequential, disjoint-block, batch-tile, continuous-tile, and continuous-tile-matrix benchmark entry points
-- a generated-kernel pilot for the common declarative target/binding subset, including Sand, Water, and DReg-style branch interactions; unsupported nodes automatically use the closure-compiled fallback
+- generated kernels covering the complete current declarative IR, including Sand, Water, DReg-style branch interactions, aggregate movement, sequencing, neighbor counting, and state operations; generation failure still falls back to the closure-compiled reference implementation
 - a renderer fast path that converts directly from padded grid storage into the canvas `ImageData` buffer without an intermediate interior-color copy
 - a first statistical sequential-vs-tile validation harness: `npm run validate:next:statistical`
 - a browser custom-element module path: `?elements=/demo/custom-elements.ts`, with automatic palette registration and optional module-controlled scene setup
@@ -214,9 +214,9 @@ If engine maintainers need privileged capabilities to write these elements, the 
 After the rule IR stabilizes, optimize in this order:
 
 1. **Generated CPU kernels**
-   - the first pilot is implemented for random target binding, exact/classification matching, static and state-driven probabilities, self/target branches, and swap/move/mutate/destroy actions with numeric mutation state overrides
-   - extend coverage to state writes/comparisons, sequences, neighbor counts, and aggregate `swapAny`/`moveAny` forms
+   - the complete current declarative IR is covered, including random target binding, exact/classification matching, probabilities, branches, swap/move/mutate/destroy actions, state operations, sequences, neighbor counts, and aggregate `swapAny`/`moveAny` forms
    - continue flattening hot operations and constant folding without interpolating author-controlled strings into generated source
+   - use the explicit interpreted compiler mode for differential regression tests as the IR grows
 2. **Scheduler optimization**
    - reduce boundary-lock convoying
    - measure ownership imbalance through tile AER

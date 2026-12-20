@@ -40,6 +40,7 @@ Fields:
 | `classes` | Classification tags shared by atoms of this type. |
 | `state` | Named numeric state fields and defaults. |
 | `program` | Ordered declarative rules. |
+| `programImplementation` | Optional compiler mode: omitted/`"auto"` prefers generated kernels; `"interpreted"` forces the reference closure compiler for debugging and differential validation. |
 | `behavior` | Imperative JavaScript behavior fallback. |
 | `kernel` | Expert numeric kernel. |
 | `dormant` | Explicitly override automatic dormancy detection. |
@@ -317,17 +318,20 @@ The query is optional. Omitting it counts all valid event-window sites in the in
 
 ## Generated fast kernels
 
-The compiler first attempts to lower a whole `program` into a generated numeric kernel. The fast subset currently covers:
+The compiler first attempts to lower a whole `program` into a generated numeric kernel. The generated path covers the complete current declarative IR:
 
 - `selectRandom` / fluent `target` and `targetAny` target binding
+- aggregate `swapAny` and `moveAny`
 - exact-type and classification queries
 - static and self-state-driven `chance`
-- `ifSelf` and `ifTarget` branches
+- `ifSelf`, `ifTarget`, `ifSelfState`, and `neighborCount` branches
+- `sequence`
 - `swapTarget`, `moveTarget`, `destroyTarget`, and `mutateTarget` (including numeric state overrides)
+- `destroySelf`, `writeSelf`, and dynamic `writeTarget` state operations
 
-Generated kernels inline matcher bits, event-window indexes, target selection, probabilities, and state slots. Small candidate sets are evaluated without loop or closure dispatch overhead. Sand, Water, and DReg-style interactions use this path.
+Generated kernels inline matcher bits, event-window indexes, target selection, probabilities, comparison operations, and state slots. Small candidate sets are evaluated without loop or closure dispatch overhead. Sand, Water, and DReg-style interactions use this path.
 
-If any node is unsupported, the entire program currently falls back to the slower closure-composed compiler rather than using a hybrid fast/slow split. Author-visible rule semantics are intended to remain the same across both paths. Generated source embeds numeric ids, bits, indexes, and probabilities only; author-controlled strings are never interpolated as code.
+If generation fails or indexes fall outside the fixed event-window geometry, the program falls back to the slower closure-composed reference compiler rather than using a hybrid fast/slow split. Author-visible rule semantics are intended to remain the same across both paths. Generated source embeds numeric ids, bits, indexes, state slots, and probabilities only; author-controlled strings are never interpolated as code. Set `programImplementation: "interpreted"` on an element definition to force the reference compiler when debugging or differential-testing the generated path.
 
 ## Low-level program nodes
 

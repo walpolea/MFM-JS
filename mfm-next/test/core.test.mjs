@@ -21,6 +21,7 @@ import {
   EW,
   horizontalEdgeLockId,
   ifSelfState,
+  moveAny,
   mutateTarget,
   neighborCount,
   Res,
@@ -28,6 +29,7 @@ import {
   SandProgram,
   selectRandom,
   sequence,
+  swapAny,
   targetAny,
   validateDisjointBlockPlan,
   verticalEdgeLockId,
@@ -306,6 +308,7 @@ test("compiled state arithmetic and comparisons support elementary decay rules",
     ],
   });
   const engine = new Engine({ width: 3, height: 3, elements: [Empty, Decaying], seed: 1 });
+  assert.equal(engine.registry.elements[engine.resolve(Decaying)].kernel.name, "fastProgram");
   engine.paint(1, 1, Decaying);
 
   engine.runEventAt(1, 1);
@@ -331,6 +334,7 @@ test("compiled target mutation and target state writes use the selected event-wi
     program: [selectRandom(EW.S, [mutateTarget("RES")])],
   });
   const engine = new Engine({ width: 3, height: 3, elements: [Empty, Res, Battery, Charger, Spawner], seed: 1 });
+  assert.equal(engine.registry.elements[engine.resolve(Charger)].kernel.name, "fastProgram");
 
   engine.paint(1, 0, Charger);
   engine.paint(1, 1, Battery);
@@ -361,6 +365,32 @@ test("generated mutation kernels apply numeric state overrides after type defaul
   assert.equal(engine.readStateAt(1, 1, "charge"), 9);
 });
 
+test("generated aggregate movement kernels preserve selection and move semantics", () => {
+  const Swapper = defineElement({
+    name: "AGGREGATE_SWAPPER",
+    program: [swapAny(EW.S_TRIAD, "EMPTY")],
+  });
+  const Mover = defineElement({
+    name: "AGGREGATE_MOVER",
+    program: [moveAny(EW.ADJACENT8WAY, "EMPTY", Res)],
+  });
+  const engine = new Engine({ width: 5, height: 5, elements: [Empty, Res, Swapper, Mover], seed: 3 });
+  assert.equal(engine.registry.elements[engine.resolve(Swapper)].kernel.name, "fastProgram");
+  assert.equal(engine.registry.elements[engine.resolve(Mover)].kernel.name, "fastProgram");
+
+  engine.paint(2, 1, Swapper);
+  engine.runEventAt(2, 1);
+  assert.equal(engine.typeAt(2, 1), 0);
+  assert.equal(countType(engine, Swapper), 1);
+
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) engine.paint(x, y, Empty);
+  engine.paint(2, 2, Mover);
+  engine.runEventAt(2, 2);
+  assert.equal(engine.typeAt(2, 2), engine.resolve(Res));
+  assert.equal(countType(engine, Mover), 1);
+  assert.equal(countType(engine, Res), 1);
+});
+
 test("compiled water falls through the declarative program path", () => {
   const engine = new Engine({ width: 5, height: 5, elements: [Empty, WaterProgram], seed: 4 });
   engine.paint(2, 1, WaterProgram);
@@ -370,7 +400,7 @@ test("compiled water falls through the declarative program path", () => {
   assert.equal(engine.typeNameAt(2, 2), "WATER_PROGRAM");
 });
 
-test("simple declarative movement programs use generated fast kernels with selective fallback", () => {
+test("simple declarative movement programs use generated fast kernels across control and counting nodes", () => {
   const fastEngine = new Engine({ width: 5, height: 5, elements: [Empty, WaterProgram], seed: 4 });
   assert.equal(fastEngine.registry.elements[fastEngine.resolve(WaterProgram)].kernel.name, "fastProgram");
 
@@ -381,8 +411,8 @@ test("simple declarative movement programs use generated fast kernels with selec
     name: "COUNTING_REACTOR",
     program: [neighborCount(EW.ADJACENT4WAY, Res).gte(2, [destroySelf()])],
   });
-  const fallbackEngine = new Engine({ width: 5, height: 5, elements: [Empty, CountingReactor, Res], seed: 4 });
-  assert.notEqual(fallbackEngine.registry.elements[fallbackEngine.resolve(CountingReactor)].kernel.name, "fastProgram");
+  const countingEngine = new Engine({ width: 5, height: 5, elements: [Empty, CountingReactor, Res], seed: 4 });
+  assert.equal(countingEngine.registry.elements[countingEngine.resolve(CountingReactor)].kernel.name, "fastProgram");
 });
 
 test("fluent target rules support queries and state-driven chances", () => {
@@ -405,6 +435,7 @@ test("program sequences execute independent actions without fallthrough", () => 
     program: [sequence([targetAny(EW.S).is(Res).destroy(), writeSelf("fired", 1)])],
   });
   const engine = new Engine({ width: 5, height: 5, elements: [Empty, Reactor, Res], seed: 1 });
+  assert.equal(engine.registry.elements[engine.resolve(Reactor)].kernel.name, "fastProgram");
   engine.paint(2, 1, Reactor);
   engine.paint(2, 2, Res);
   engine.runEventAt(2, 1);
@@ -446,6 +477,7 @@ test("compiled neighbor counts gate declarative reactions", () => {
     program: [neighborCount(EW.ADJACENT4WAY, Res).gte(2, [writeSelf("ignited", 1)])],
   });
   const engine = new Engine({ width: 5, height: 5, elements: [Empty, Counter, Res], seed: 1 });
+  assert.equal(engine.registry.elements[engine.resolve(Counter)].kernel.name, "fastProgram");
   engine.paint(2, 2, Counter);
   engine.paint(2, 1, Res);
   engine.runEventAt(2, 2);
@@ -526,7 +558,7 @@ test("generated and interpreted sand programs produce identical deterministic tr
   const InterpretedSandProgram = defineElement({
     ...SandProgram,
     name: "SAND_PROGRAM_INTERPRETED",
-    program: [...(SandProgram.program ?? []), sequence([])],
+    programImplementation: "interpreted",
   });
   const fastEngine = new Engine({ width: 12, height: 12, elements: [Empty, SandProgram, WaterProgram], seed: 19 });
   const interpretedEngine = new Engine({ width: 12, height: 12, elements: [Empty, InterpretedSandProgram, WaterProgram], seed: 19 });
@@ -556,6 +588,110 @@ test("generated and interpreted sand programs produce identical deterministic tr
           assert.equal(interpretedEngine.typeAt(xx, yy), fastEngine.typeAt(xx, yy), `step ${step} at ${xx},${yy}`);
         }
       }
+    }
+  }
+});
+
+test("generated aggregate kernels match interpreted deterministic trajectories", () => {
+  const definitions = (programImplementation) => {
+    const Mover = defineElement({
+      name: "DIFFERENTIAL_MOVER",
+      programImplementation,
+      program: [moveAny(EW.ADJACENT8WAY, "EMPTY", Empty, 2)],
+    });
+    const Swapper = defineElement({
+      name: "DIFFERENTIAL_SWAPPER",
+      programImplementation,
+      program: [swapAny(EW.S_TRIAD, "EMPTY", 1.5)],
+    });
+    return { Mover, Swapper };
+  };
+  const fastDefinitions = definitions("auto");
+  const interpretedDefinitions = definitions("interpreted");
+  const fastEngine = new Engine({ width: 12, height: 12, elements: [Empty, Res, fastDefinitions.Mover, fastDefinitions.Swapper], seed: 23 });
+  const interpretedEngine = new Engine({ width: 12, height: 12, elements: [Empty, Res, interpretedDefinitions.Mover, interpretedDefinitions.Swapper], seed: 23 });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(fastDefinitions.Mover)].kernel.name, "fastProgram");
+  assert.notEqual(interpretedEngine.registry.elements[interpretedEngine.resolve(interpretedDefinitions.Mover)].kernel.name, "fastProgram");
+
+  for (let y = 1; y < 11; y++) {
+    for (let x = 1; x < 11; x++) {
+      if ((x * 7 + y * 11) % 13 < 2) {
+        fastEngine.paint(x, y, fastDefinitions.Mover);
+        interpretedEngine.paint(x, y, interpretedDefinitions.Mover);
+      } else if ((x * 5 + y * 3) % 17 < 2) {
+        fastEngine.paint(x, y, fastDefinitions.Swapper);
+        interpretedEngine.paint(x, y, interpretedDefinitions.Swapper);
+      }
+    }
+  }
+
+  for (let step = 0; step < 180; step++) {
+    const x = 1 + ((step * 5 + 1) % 10);
+    const y = 1 + ((step * 7 + 4) % 10);
+    fastEngine.runEventAt(x, y);
+    interpretedEngine.runEventAt(x, y);
+    if (step % 30 === 29) {
+      for (let yy = 0; yy < 12; yy++) {
+        for (let xx = 0; xx < 12; xx++) {
+          assert.equal(interpretedEngine.typeAt(xx, yy), fastEngine.typeAt(xx, yy), `step ${step} at ${xx},${yy}`);
+        }
+      }
+    }
+  }
+});
+
+test("generated state and counting kernels match interpreted deterministic trajectories", () => {
+  const definitions = (programImplementation) => {
+    const Battery = defineElement({
+      name: "DIFFERENTIAL_BATTERY",
+      state: { charge: 0 },
+    });
+    const Reactor = defineElement({
+      name: "DIFFERENTIAL_REACTOR",
+      state: { energy: 2 },
+      programImplementation,
+      program: [
+        neighborCount(EW.ADJACENT4WAY, Res).gte(2, [writeSelf("energy", 1, "add")]),
+        ifSelfState("energy", "lte", 0, [destroySelf()], [
+          sequence([
+            writeSelf("energy", -1, "add"),
+            selectRandom(EW.S, [writeTarget("charge", 1, "add")], Battery),
+          ]),
+        ]),
+      ],
+    });
+    return { Battery, Reactor };
+  };
+  const fastDefinitions = definitions("auto");
+  const interpretedDefinitions = definitions("interpreted");
+  const fastEngine = new Engine({ width: 7, height: 7, elements: [Empty, Res, fastDefinitions.Battery, fastDefinitions.Reactor], seed: 29 });
+  const interpretedEngine = new Engine({ width: 7, height: 7, elements: [Empty, Res, interpretedDefinitions.Battery, interpretedDefinitions.Reactor], seed: 29 });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(fastDefinitions.Reactor)].kernel.name, "fastProgram");
+  assert.notEqual(interpretedEngine.registry.elements[interpretedEngine.resolve(interpretedDefinitions.Reactor)].kernel.name, "fastProgram");
+
+  for (const [x, y] of [[2, 1], [4, 1], [2, 4], [4, 4]]) {
+    fastEngine.paint(x, y, fastDefinitions.Reactor);
+    interpretedEngine.paint(x, y, interpretedDefinitions.Reactor);
+    fastEngine.paint(x, y + 1, fastDefinitions.Battery);
+    interpretedEngine.paint(x, y + 1, interpretedDefinitions.Battery);
+  }
+  for (const [x, y] of [[2, 0], [1, 1], [4, 0], [5, 1], [1, 4]]) {
+    fastEngine.paint(x, y, Res);
+    interpretedEngine.paint(x, y, Res);
+  }
+
+  const eventCenters = [[2, 1], [4, 1], [2, 4], [4, 4], [3, 3]];
+  for (let step = 0; step < 40; step++) {
+    const [x, y] = eventCenters[step % eventCenters.length];
+    fastEngine.runEventAt(x, y);
+    interpretedEngine.runEventAt(x, y);
+  }
+
+  for (const cell of fastEngine.grid.centers) {
+    assert.equal(interpretedEngine.grid.arrays.types[cell], fastEngine.grid.arrays.types[cell], `type at cell ${cell}`);
+    for (let slot = 0; slot < fastEngine.grid.stateStride; slot++) {
+      const stateIndex = cell * fastEngine.grid.stateStride + slot;
+      assert.equal(interpretedEngine.grid.arrays.state[stateIndex], fastEngine.grid.arrays.state[stateIndex], `state ${slot} at cell ${cell}`);
     }
   }
 });

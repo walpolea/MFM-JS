@@ -38,6 +38,7 @@ export interface ElementDefinition {
   readonly state?: StateSchemaInput;
   readonly behavior?: ElementBehavior;
   readonly program?: ElementProgram;
+  readonly programImplementation?: "auto" | "interpreted";
   readonly kernel?: ElementKernel;
   readonly dormant?: boolean;
 }

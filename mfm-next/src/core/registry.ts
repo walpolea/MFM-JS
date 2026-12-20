@@ -84,7 +84,7 @@ export class ElementRegistry {
     });
 
     const behavior = definition.behavior;
-    const compiledProgram = definition.program ? compileProgram(this, definition.program, definition) : undefined;
+    const compiledProgram = definition.program ? compileProgram(this, definition.program, definition, definition.programImplementation) : undefined;
     const kernel: ElementKernel =
       definition.kernel ??
       compiledProgram ??

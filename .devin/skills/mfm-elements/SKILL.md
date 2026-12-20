@@ -46,7 +46,7 @@ Use low-level `selectRandom` when several branches/actions must act on the same 
 
 ## Fast-kernel awareness
 
-The compiler generates a flattened numeric kernel when an entire program uses the supported fast subset: target binding, exact/classification queries, static or self-state chances, self/target branches, and target swap/move/mutate/destroy actions. Numeric mutation state overrides are supported. `sequence`, `neighborCount`, state writes/comparisons, and aggregate `swapAny`/`moveAny` currently force the whole program back to the slower closure-compiled path. That fallback is correct, just slower. When optimizing a hot element, prefer simple target-bound rules and verify the generated/fast path with the compiler tests or `kernel.name` in a scratch Node script.
+The compiler generates a flattened numeric kernel for the complete current declarative IR: target binding, aggregate `swapAny`/`moveAny`, exact/classification queries, static or self-state chances, self/target/state/neighbor-count branches, `sequence`, target swap/move/mutate/destroy actions, self destruction, and self/target state writes. Numeric mutation state overrides are supported. Generation failure or out-of-window indexes still fall back to the slower closure-compiled reference implementation. That fallback is correct, just slower. When optimizing a hot element, verify the generated/fast path with the compiler tests or `kernel.name` in a scratch Node script; `programImplementation: "interpreted"` forces the reference path for debugging or differential validation.
 
 ## Semantic traps to check
 
