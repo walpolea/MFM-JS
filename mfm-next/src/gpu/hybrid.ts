@@ -49,6 +49,8 @@ export class GpuHybridEngine {
   readonly registry: ElementRegistry;
   readonly imperativeTypes: ReadonlySet<number>;
   epochsRun: number = 0;
+  /** Imperative atoms swept in the most recent epoch. */
+  lastSweepCount: number = 0;
 
   private readonly radius: number;
   private readonly imperativeLookup: Uint8Array;
@@ -109,6 +111,15 @@ export class GpuHybridEngine {
     return this.imperativeTypes.size > 0;
   }
 
+  /**
+   * Paints a rectangle of atoms. Writes go straight to the GPU buffers: the
+   * next sweep rediscovers positions from downloaded types and populates
+   * corridors from GPU state, so no CPU mirror update is needed.
+   */
+  paintRect(x0: number, y0: number, w: number, h: number, typeId: number): void {
+    this.gpu.paintRect(x0, y0, w, h, typeId);
+  }
+
   uploadScene(types: ArrayLike<number>, states?: ArrayLike<number>): void {
     this.gpu.uploadScene(types, states);
     // mirror into the CPU grid so colors/classbits are consistent from the start
@@ -148,7 +159,7 @@ export class GpuHybridEngine {
   async runHybridEpoch(): Promise<void> {
     const gpuFirst = (this.nextRandom() & 1) === 0;
     if (gpuFirst) await this.runGpuRound();
-    await this.runCpuSweep();
+    this.lastSweepCount = await this.runCpuSweep();
     if (!gpuFirst) await this.runGpuRound();
     this.epochsRun++;
   }
