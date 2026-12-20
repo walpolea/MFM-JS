@@ -1,5 +1,6 @@
 import type { ElementDefinition, ElementInput, ElementKernel, StateSchemaInput, TypeQuery } from "../core/definition";
 import { copyCell, swapCells, writeType } from "../core/grid";
+import { WINDOW_OFFSETS } from "../core/offsets";
 import type { ElementRegistry } from "../core/registry";
 import type { RuntimeContext } from "../core/runtime";
 
@@ -670,6 +671,22 @@ function indentFastSource(source: string, prefix: string): string {
   return source.split("\n").map((line) => line.length > 0 ? prefix + line : line).join("\n");
 }
 
+function fastWindowCellExpression(centerExpression: string, index: number): string {
+  const offset = WINDOW_OFFSETS[index];
+  if (!offset) return `${centerExpression} + offsets[${index}]`;
+  let expression = centerExpression;
+  if (offset.y !== 0) {
+    const magnitude = Math.abs(offset.y);
+    const width = magnitude === 1 ? "paddedWidth" : `${magnitude} * paddedWidth`;
+    expression += offset.y > 0 ? ` + ${width}` : ` - ${width}`;
+  }
+  if (offset.x !== 0) {
+    const magnitude = Math.abs(offset.x);
+    expression += offset.x > 0 ? ` + ${magnitude}` : ` - ${magnitude}`;
+  }
+  return expression;
+}
+
 function emitFastChain(nodes: readonly ProgramNode[], context: FastEmitContext, targetVariable: string): string {
   return nodes.map((node, index) => {
     const emitted = emitFastNode(node, context, targetVariable);
@@ -701,7 +718,7 @@ function emitFastChooseTarget(
 
   if (indexes.length === 1) {
     return `{
-  const ${selectedTargetVariable} = cell + offsets[${indexes[0]}];
+  const ${selectedTargetVariable} = ${fastWindowCellExpression("cell", indexes[0])};
   if (valid[${selectedTargetVariable}] === 1 && (${matcher(selectedTargetVariable)})) {
 ${body}
   }
@@ -713,7 +730,7 @@ ${body}
   if (indexes.length <= 4) {
     const candidateVariables = indexes.map((_, position) => `${candidateVariable}_${position}`);
     const declarations = indexes.map((index, position) =>
-      `  const ${candidateVariables[position]} = cell + offsets[${index}];`
+      `  const ${candidateVariables[position]} = ${fastWindowCellExpression("cell", index)};`
     ).join("\n");
     const counts = indexes.map((_, position) =>
       `  if (valid[${candidateVariables[position]}] === 1 && (${matcher(candidateVariables[position])})) {
@@ -721,11 +738,11 @@ ${body}
     matchMask${id} |= ${1 << position};
   }`
     ).join("\n");
-    const selections = indexes.map((index, position) =>
-      `    if ((matchMask${id} & ${1 << position}) !== 0 && wanted${id}-- === 0) ${targetIndexVariable} = ${index};`
+    const selections = indexes.map((_, position) =>
+      `    if ((matchMask${id} & ${1 << position}) !== 0 && wanted${id}-- === 0) ${selectedTargetVariable} = ${candidateVariables[position]};`
     ).join("\n");
     return `{
-  let ${targetIndexVariable} = -1;
+  let ${selectedTargetVariable} = -1;
   let ${countVariable} = 0;
   let matchMask${id} = 0;
 ${declarations}
@@ -734,8 +751,7 @@ ${counts}
     let wanted${id} = random.below(${countVariable});
 ${selections}
   }
-  if (${targetIndexVariable} >= 0) {
-    const ${selectedTargetVariable} = cell + offsets[${targetIndexVariable}];
+  if (${selectedTargetVariable} >= 0) {
 ${body}
   }
 }`;
@@ -1009,7 +1025,7 @@ function emitFastNeighborCount(node: IfNeighborCountNode, context: FastEmitConte
   if (node.indexes.length <= 4) {
     countingSource = node.indexes.map((index, position) => {
       const neighborVariable = `neighbor${id}_${position}`;
-      return `  const ${neighborVariable} = cell + offsets[${index}];
+      return `  const ${neighborVariable} = ${fastWindowCellExpression("cell", index)};
   if (valid[${neighborVariable}] === 1 && (${matcher(neighborVariable)})) ${countVariable}++;`;
     }).join("\n");
   } else {
@@ -1168,6 +1184,7 @@ function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNo
       ...(uses("state") ? ["const state = arrays.state;"] : []),
       ...(uses("stateStride") ? ["const stateStride = grid.stateStride;"] : []),
       ...(uses("offsets") ? ["const offsets = grid.windowCellOffsets;"] : []),
+      ...(uses("paddedWidth") ? ["const paddedWidth = grid.paddedWidth;"] : []),
       ...(uses("elements") ? ["const elements = runtime.registry.elements;"] : []),
       ...(uses("random") ? ["const random = runtime.random;"] : []),
       ...(uses("trackActive") ? ["const trackActive = grid.trackActive;"] : []),

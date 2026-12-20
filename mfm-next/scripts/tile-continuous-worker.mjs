@@ -29,6 +29,9 @@ const tileWidths = Int32Array.from(tiles, (tile) => tile.x1 - tile.x0);
 const tileWidthShifts = Int32Array.from(tileWidths, (width) => (width & (width - 1)) === 0 ? 31 - Math.clz32(width) : -1);
 const tileX0s = Int32Array.from(tiles, (tile) => tile.x0);
 const tileY0s = Int32Array.from(tiles, (tile) => tile.y0);
+const tileX1s = Int32Array.from(tiles, (tile) => tile.x1);
+const tileY1s = Int32Array.from(tiles, (tile) => tile.y1);
+const tileHeights = Int32Array.from(tiles, (tile) => tile.y1 - tile.y0);
 const totalTileArea = tileAreas.reduce((sum, area) => sum + area, 0);
 const random = engine.random;
 const grid = engine.grid;
@@ -37,6 +40,11 @@ const dormantByType = engine.dormantByType;
 const skipDormant = engine.skipDormant;
 const paddedWidth = grid.paddedWidth;
 const gridRadius = grid.radius;
+const tileCellBases = Int32Array.from(tiles, (tile) => (tile.y0 + gridRadius) * paddedWidth + tile.x0 + gridRadius);
+const uniformTileArea = tileAreas.every((area) => area === tileAreas[0]) ? tileAreas[0] : 0;
+const uniformTileAreaShift = uniformTileArea > 0 && (uniformTileArea & (uniformTileArea - 1)) === 0 ? 31 - Math.clz32(uniformTileArea) : -1;
+const totalTileAreaShift = (totalTileArea & (totalTileArea - 1)) === 0 ? 31 - Math.clz32(totalTileArea) : -1;
+const boundaryGuard = gridRadius * 2;
 const layout = workerData.layout;
 const locks = workerData.locks;
 const control = workerData.control;
@@ -47,6 +55,7 @@ const paced = targetRate > 0;
 const eventsPerSlice = paced ? Math.max(1, Math.round(targetRate * 0.01)) : workerData.eventsPerSlice;
 const sliceMs = paced ? (eventsPerSlice / targetRate) * 1000 : 0;
 let nextSliceAt = performance.now() + sliceMs;
+let centerRandomState = random.state;
 
 function sleepUntil(deadline) {
   for (;;) {
@@ -75,17 +84,27 @@ for (;;) {
   let spins = 0;
 
   for (let index = 0; index < eventsPerSlice; index++) {
+    let randomBits = centerRandomState;
+    randomBits ^= randomBits << 13;
+    randomBits ^= randomBits >>> 17;
+    randomBits ^= randomBits << 5;
+    centerRandomState = randomBits >>> 0;
+    let pick = totalTileAreaShift > 0 ? centerRandomState >>> (32 - totalTileAreaShift) : totalTileAreaShift === 0 ? 0 : Math.floor((centerRandomState / 4294967296) * totalTileArea);
     let localTileIndex = 0;
-    let pick = random.below(totalTileArea);
-    while (pick >= tileAreas[localTileIndex]) pick -= tileAreas[localTileIndex++];
-    const tile = tiles[localTileIndex];
+    if (uniformTileAreaShift >= 0) {
+      localTileIndex = pick >>> uniformTileAreaShift;
+      pick &= uniformTileArea - 1;
+    } else if (uniformTileArea > 0) {
+      localTileIndex = Math.floor(pick / uniformTileArea);
+      pick -= localTileIndex * uniformTileArea;
+    } else {
+      while (pick >= tileAreas[localTileIndex]) pick -= tileAreas[localTileIndex++];
+    }
     const tileWidth = tileWidths[localTileIndex];
     const tileWidthShift = tileWidthShifts[localTileIndex];
     const localX = tileWidthShift >= 0 ? pick & (tileWidth - 1) : pick % tileWidth;
     const localY = tileWidthShift >= 0 ? pick >>> tileWidthShift : Math.floor(pick / tileWidth);
-    const x = tileX0s[localTileIndex] + localX;
-    const y = tileY0s[localTileIndex] + localY;
-    const cell = (y + gridRadius) * paddedWidth + x + gridRadius;
+    const cell = tileCellBases[localTileIndex] + localY * paddedWidth + localX;
     const dormant = dormantByType[types[cell]] === 1;
     const executes = !dormant || !skipDormant;
 
@@ -94,16 +113,36 @@ for (;;) {
     if (!dormant) activeEvents++;
     if (!executes) continue;
 
-    const lockCount = boundaryLockIds(layout, tile, x, y, radius, lockIdScratch);
-    if (lockCount === 0) {
+    const nearVerticalBoundary =
+      (localX < boundaryGuard && tileX0s[localTileIndex] > 0) ||
+      (tileWidth - 1 - localX < boundaryGuard && tileX1s[localTileIndex] < layout.width);
+    const nearHorizontalBoundary =
+      (localY < boundaryGuard && tileY0s[localTileIndex] > 0) ||
+      (tileHeights[localTileIndex] - 1 - localY < boundaryGuard && tileY1s[localTileIndex] < layout.height);
+
+    if (!nearVerticalBoundary && !nearHorizontalBoundary) {
+      random.state = centerRandomState;
       engine.executeEvent(cell);
+      centerRandomState = random.state;
+      continue;
+    }
+
+    const x = tileX0s[localTileIndex] + localX;
+    const y = tileY0s[localTileIndex] + localY;
+    const lockCount = boundaryLockIds(layout, tiles[localTileIndex], x, y, gridRadius, lockIdScratch);
+    if (lockCount === 0) {
+      random.state = centerRandomState;
+      engine.executeEvent(cell);
+      centerRandomState = random.state;
       continue;
     }
 
     boundaryEvents++;
     spins += acquireAtomicLocks(locks, lockIdScratch, lockCount);
     try {
+      random.state = centerRandomState;
       engine.executeEvent(cell);
+      centerRandomState = random.state;
     } finally {
       releaseAtomicLocks(locks, lockIdScratch, lockCount);
     }

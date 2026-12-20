@@ -1,5 +1,5 @@
 export class SeededRandom {
-  private state: number;
+  state: number;
 
   constructor(seed: number = 0x9e3779b9) {
     this.state = (seed >>> 0) || 0x9e3779b9;

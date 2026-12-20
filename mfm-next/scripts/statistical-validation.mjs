@@ -153,6 +153,14 @@ async function runContinuousTrial(seed, probesWanted) {
   result.tileProbeMinimum = Math.min(...tileProbes);
   result.tileProbeMaximum = Math.max(...tileProbes);
   result.tileProbeMean = tileProbes.reduce((sum, value) => sum + value, 0) / tileProbes.length;
+  const totalTileArea = layout.tiles.reduce((sum, tile) => sum + (tile.x1 - tile.x0) * (tile.y1 - tile.y0), 0);
+  const meanProbeDensity = tileProbes.reduce((sum, value) => sum + value, 0) / totalTileArea;
+  const tileProbeDensityRatios = layout.tiles.map((tile) => {
+    const area = (tile.x1 - tile.x0) * (tile.y1 - tile.y0);
+    return tileProbes[tile.id] / area / meanProbeDensity;
+  });
+  result.tileProbeDensityMinimum = Math.min(...tileProbeDensityRatios);
+  result.tileProbeDensityMaximum = Math.max(...tileProbeDensityRatios);
   result.probes = probes;
   result.conserved = result.count === initialCount;
   await Promise.all(workers.map((worker) => worker.terminate()));
@@ -218,7 +226,7 @@ const worstZ = comparisons.reduce((worst, comparison) => Math.max(worst, Math.ab
 console.log(`statistical validation ${scenario} ${width}x${height}: ${trialCount} trials, target AER ${targetAer}, ${workerCount} workers, ${(elapsed / 1000).toFixed(1)}s${pacingAer ? `, pacing AER ${pacingAer}` : ""}`);
 console.log(`probes/trial ${mean(parallelResults.map((result) => result.probes)).toFixed(0)}, type conservation ${conserved ? "ok" : "FAILED"}`);
 console.log(
-  `tile probe distribution mean ${mean(parallelResults.map((result) => result.tileProbeMean)).toFixed(0)}, min/max ${(mean(parallelResults.map((result) => result.tileProbeMinimum / result.tileProbeMean))).toFixed(2)}/${(mean(parallelResults.map((result) => result.tileProbeMaximum / result.tileProbeMean))).toFixed(2)}`
+  `tile probe distribution mean ${mean(parallelResults.map((result) => result.tileProbeMean)).toFixed(0)}, density min/max ${mean(parallelResults.map((result) => result.tileProbeDensityMinimum)).toFixed(2)}/${mean(parallelResults.map((result) => result.tileProbeDensityMaximum)).toFixed(2)}`
 );
 for (const comparison of comparisons) {
   console.log(
