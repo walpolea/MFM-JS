@@ -38,6 +38,7 @@ const configuredTargetAer = parseTargetAer(options.get("aer"));
 const requestedZoom = options.get("zoom");
 const configuredAutoZoom = requestedZoom !== null && ["auto", "fit"].includes(requestedZoom.toLowerCase());
 const configuredZoom = configuredAutoZoom ? 2 : numericOption("zoom", 2, 0.5, 8);
+const configuredBrushSize = integerOption("brush", 5, 1, 5);
 const requestedElementModuleUrl = options.get("elements");
 const studioMode = requestedElementModuleUrl === "studio";
 
@@ -116,6 +117,8 @@ const speedSlider = required(document.querySelector<HTMLInputElement>("#speed-sl
 const speedValueNode = required(document.querySelector<HTMLElement>("#speed-value"), "#speed-value");
 const zoomSlider = required(document.querySelector<HTMLInputElement>("#zoom-slider"), "#zoom-slider");
 const zoomValueNode = required(document.querySelector<HTMLElement>("#zoom-value"), "#zoom-value");
+const brushSizeSlider = required(document.querySelector<HTMLInputElement>("#brush-size-slider"), "#brush-size-slider");
+const brushSizeValueNode = required(document.querySelector<HTMLElement>("#brush-size-value"), "#brush-size-value");
 const autoZoomCheckbox = required(document.querySelector<HTMLInputElement>("#auto-zoom-checkbox"), "#auto-zoom-checkbox");
 const layoutPresetSelect = required(document.querySelector<HTMLSelectElement>("#layout-preset-input"), "#layout-preset-input");
 const gridWidthInput = required(document.querySelector<HTMLInputElement>("#grid-width-input"), "#grid-width-input");
@@ -441,10 +444,34 @@ function inspectCell(x: number, y: number): void {
 }
 
 let painting = false;
+
+function brushRadius(): number {
+  return Number(brushSizeSlider.value) - 1;
+}
+
+function brushSizeText(size: number): string {
+  if (size === 1) return "1 site";
+  const radius = size - 1;
+  return radius === 4 ? "radius 4 (event window)" : `radius ${radius}`;
+}
+
+function applyBrushSize(persist: boolean = true): void {
+  const size = Math.max(1, Math.min(5, Math.round(Number(brushSizeSlider.value) || 5)));
+  brushSizeSlider.value = String(size);
+  brushSizeValueNode.textContent = brushSizeText(size);
+  if (persist) replaceQueryParameter("brush", size === 5 ? null : String(size));
+}
+
+brushSizeSlider.value = String(configuredBrushSize);
+applyBrushSize(false);
+brushSizeSlider.addEventListener("input", () => applyBrushSize());
+
 function paintBrush(cx: number, cy: number, element: ElementDefinition): void {
-  const radius = element === emptyElement ? 7 : 4;
+  const radius = brushRadius();
+  engine.paint(cx, cy, element);
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
+      if (dx === 0 && dy === 0) continue;
       if (dx * dx + dy * dy <= radius * radius && Math.random() < 0.85) engine.paint(cx + dx, cy + dy, element);
     }
   }

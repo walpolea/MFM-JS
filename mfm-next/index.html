@@ -50,6 +50,24 @@
         background: #38436a;
         border-color: #6876ad;
       }
+      .brush-toolbar {
+        margin-bottom: 0;
+      }
+      .brush-control {
+        align-items: center;
+        color: #aeb7c8;
+        display: flex;
+        flex-wrap: wrap;
+        font-size: 12px;
+        gap: 9px;
+      }
+      .brush-control input[type="range"] {
+        accent-color: #6876ad;
+        width: 150px;
+      }
+      .brush-control .control-value {
+        min-width: 150px;
+      }
       canvas {
         display: block;
         width: min(100%, 1024px);
@@ -435,6 +453,12 @@
         </div>
         <p class="subtle">Grid dimensions are the canvas backing resolution in simulation sites; zoom controls how many CSS pixels each site occupies. Choosing a preset fills the layout controls; use Apply layout & restart to adopt it. The tile-count fields are conveniences that rewrite tile width/height for the current grid. The zero end of the speed slider stops event scheduling; the right end is unbounded best-effort execution.</p>
       </details>
+      <div class="toolbar brush-toolbar">
+        <label class="brush-control">Brush size
+          <input id="brush-size-slider" type="range" min="1" max="5" step="1" />
+          <span class="control-value" id="brush-size-value"></span>
+        </label>
+      </div>
       <div class="toolbar" id="palette"></div>
       <div class="toolbar">
         <button id="mfmjs-demo">ForkBomb / SwapWorm demo</button>
