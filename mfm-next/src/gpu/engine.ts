@@ -47,8 +47,8 @@ export class GpuEngine {
   private readonly bindGroup: GPUBindGroup;
   /** exposed for render pipelines that visualize the grid directly on GPU */
   readonly typesBuffer: GPUBuffer;
-  private readonly agesBuffer: GPUBuffer;
-  private readonly statesBuffer: GPUBuffer;
+  readonly agesBuffer: GPUBuffer;
+  readonly statesBuffer: GPUBuffer;
   private readonly uniformBuffer: GPUBuffer;
   private readonly uniformScratch: Uint32Array;
   private readonly latticeWidth: number;

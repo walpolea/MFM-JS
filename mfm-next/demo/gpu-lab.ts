@@ -1,7 +1,8 @@
-import { Engine, ElementRegistry, Empty, Res, SandProgram, WaterProgram, DRegProgram, defineElement, i32 } from "../src/main";
+import { Engine, ElementRegistry, Empty, Res, SandProgram, WaterProgram, DRegProgram, DReg, defineElement, i32 } from "../src/main";
 import { selectRandom, ifTarget, chance, moveTarget, swapTarget, sequence, writeSelf, ifSelfState, destroySelf, neighborCount, targetAny } from "../src/main";
 import { EW } from "../src/main";
 import { GpuEngine } from "../src/gpu/engine";
+import { GpuHybridEngine } from "../src/gpu/hybrid";
 import type { ElementDefinition } from "../src/main";
 
 const out = document.getElementById("out")!;
@@ -356,14 +357,147 @@ async function bench() {
   }
 }
 
+async function validateHybrid() {
+  log("== hybrid validation: imperative dreg + declarative sand ==");
+  const elements: ElementDefinition[] = [Empty, Res, SandProgram, DReg];
+  const width = 48, height = 48, epochs = 120, replicas = 6;
+
+  const registry = new ElementRegistry(elements);
+  const sandId = registry.resolveType("SAND_PROGRAM");
+  const dregId = registry.resolveType("DREG");
+
+  const makeHybridScene = (seed: number): Uint16Array => {
+    const rand = xorshift(seed);
+    const types = new Uint16Array(width * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (rand() < 0.35) types[i] = sandId;
+        else if (rand() < 0.04) types[i] = dregId;
+      }
+    }
+    return types;
+  };
+
+  const ids = { sand: sandId, dreg: dregId };
+  const hybridStats: { sand: number; dreg: number }[] = [];
+  const cpuStats: { sand: number; dreg: number }[] = [];
+
+  for (let r = 0; r < replicas; r++) {
+    const scene = makeHybridScene(3000 + r * 31);
+    const hybrid = await GpuHybridEngine.create({ width, height, elements, seed: 100 + r });
+    hybrid.uploadScene(scene);
+    await hybrid.runHybridEpochs(epochs);
+    const download = await hybrid.gpu.downloadScene();
+    let sand = 0, dreg = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (download.types[i] === sandId) sand++;
+      else if (download.types[i] === dregId) dreg++;
+    }
+    hybridStats.push({ sand, dreg });
+    hybrid.destroy();
+  }
+  log(`hybrid: ${replicas} replicas x ${epochs} epochs done`);
+
+  for (let r = 0; r < replicas; r++) {
+    const scene = makeHybridScene(3000 + r * 31);
+    const engine = new Engine({ width, height, elements, seed: 200 + r, activeOnly: false });
+    for (let i = 0; i < width * height; i++) {
+      if (scene[i] !== 0) engine.paint(i % width, Math.floor(i / width), scene[i]);
+    }
+    // without-replacement epoch probing to match hybrid semantics
+    const order = Array.from({ length: width * height }, (_, i) => i);
+    const rand = xorshift(8100 + r);
+    for (let epoch = 0; epoch < epochs; epoch++) {
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      for (const ordinal of order) engine.runEventAt(ordinal % width, Math.floor(ordinal / width));
+    }
+    let sand = 0, dreg = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const t = engine.typeAt(x, y);
+        if (t === sandId) sand++;
+        else if (t === dregId) dreg++;
+      }
+    }
+    cpuStats.push({ sand, dreg });
+  }
+  log(`cpu: ${replicas} replicas done`);
+
+  for (const key of ["sand", "dreg"] as const) {
+    const g = hybridStats.map((s) => s[key]);
+    const c = cpuStats.map((s) => s[key]);
+    const gm = mean(g), cm = mean(c);
+    const se = Math.sqrt(variance(g) / g.length + variance(c) / c.length);
+    const z = se > 1e-9 ? (gm - cm) / se : Math.abs(gm - cm) < 1e-9 ? 0 : 99;
+    log(`  ${key} count: hybrid ${gm.toFixed(1)}, cpu-epoch ${cm.toFixed(1)}, z ${z.toFixed(2)}${Math.abs(z) >= 4 ? " MISMATCH" : " ok"}`);
+  }
+}
+
+async function benchHybrid() {
+  log("== hybrid throughput benchmark ==");
+  const width = 1024, height = 512;
+  const elements: ElementDefinition[] = [Empty, Res, SandProgram, WaterProgram, DReg];
+  const registry = new ElementRegistry(elements);
+  const sandId = registry.resolveType("SAND_PROGRAM");
+  const dregId = registry.resolveType("DREG");
+
+  const types = new Uint16Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (y < height * 0.6 && (x * 7 + y * 13) % 11 > 0) types[y * width + x] = sandId;
+    }
+  }
+  // sparse imperative agents
+  for (let i = 0; i < 20; i++) {
+    types[(height / 2) * width + 100 + i * 40] = dregId;
+  }
+
+  const hybrid = await GpuHybridEngine.create({ width, height, elements, seed: 5 });
+  hybrid.uploadScene(types);
+  await hybrid.runHybridEpochs(3);
+
+  const start = performance.now();
+  let epochs = 0;
+  while (performance.now() - start < 3000) {
+    await hybrid.runHybridEpochs(5);
+    epochs += 5;
+  }
+  const seconds = (performance.now() - start) / 1000;
+  const eps = epochs / seconds;
+  log(`hybrid (20 imperative dreg in dense sand): ${eps.toFixed(0)} epochs/sec -> ${((eps * width * height) / 1e6).toFixed(0)}M events/sec`);
+  const tm = hybrid.epochTiming;
+  const n = Math.max(1, tm.epochs);
+  log(`  epoch phase ms: typesDl ${(tm.downloadTypes / n).toFixed(1)} scan ${(tm.scan / n).toFixed(1)} corrDl ${(tm.downloadCorridors / n).toFixed(1)} populate ${(tm.populate / n).toFixed(1)} sweep ${(tm.sweep / n).toFixed(1)} writeback ${(tm.writeback / n).toFixed(1)}`);
+  hybrid.destroy();
+
+  // pure-cpu reference for comparison
+  const engine = new Engine({ width, height, elements, seed: 5, activeOnly: false });
+  const cpuStart = performance.now();
+  let probes = 0;
+  while (performance.now() - cpuStart < 1500) {
+    engine.stepProbes(20000);
+    probes += 20000;
+  }
+  const cpuSeconds = (performance.now() - cpuStart) / 1000;
+  log(`cpu sequential reference: ${(probes / cpuSeconds / 1e6).toFixed(0)}M probes/sec`);
+}
+
 (async () => {
   try {
     if (!navigator.gpu) {
       log("WebGPU NOT available");
       return;
     }
-    if (!location.search.includes("benchonly")) await validate();
+    if (!location.search.includes("benchonly")) {
+      await validate();
+      await validateHybrid();
+    }
     await bench();
+    await benchHybrid();
     log("== done ==");
   } catch (error) {
     log(`ERROR: ${error instanceof Error ? error.message : String(error)}`);

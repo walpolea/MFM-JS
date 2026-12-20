@@ -35,3 +35,5 @@ export { compileMegakernel } from "./gpu/wgsl";
 export type { WgslCompileResult } from "./gpu/wgsl";
 export { GpuEngine } from "./gpu/engine";
 export type { GpuEngineOptions, GpuSceneDownload } from "./gpu/engine";
+export { GpuHybridEngine } from "./gpu/hybrid";
+export type { GpuHybridEngineOptions } from "./gpu/hybrid";
