@@ -190,7 +190,7 @@ export function writeType(
   arrays.colors[cell] = element.color >>> 0;
   arrays.classBits[cell] = element.initialClassBits;
   arrays.versions[cell]++;
-  grid.setActive(cell, !element.dormant);
+  if (grid.trackActive) grid.setActive(cell, !element.dormant);
 
   const stride = grid.stateStride;
   const base = cell * stride;
@@ -213,14 +213,16 @@ export function copyCell(grid: NumericGrid, elements: readonly CompiledElement[]
   arrays.colors[to] = arrays.colors[from];
   arrays.classBits[to] = arrays.classBits[from];
   arrays.versions[to]++;
-  grid.setActive(to, !elements[arrays.types[to]].dormant);
+  if (grid.trackActive) grid.setActive(to, !elements[arrays.types[to]].dormant);
 
   const stride = grid.stateStride;
   const width = elements[arrays.types[from]].stateWidth;
-  const fromBase = from * stride;
-  const toBase = to * stride;
-  for (let slot = 0; slot < width; slot++) {
-    arrays.state[toBase + slot] = arrays.state[fromBase + slot];
+  if (width > 0) {
+    const fromBase = from * stride;
+    const toBase = to * stride;
+    for (let slot = 0; slot < width; slot++) {
+      arrays.state[toBase + slot] = arrays.state[fromBase + slot];
+    }
   }
 }
 
@@ -228,13 +230,15 @@ export function swapCells(grid: NumericGrid, elements: readonly CompiledElement[
   const arrays = grid.arrays;
   const stride = grid.stateStride;
   const width = Math.max(elements[arrays.types[a]].stateWidth, elements[arrays.types[b]].stateWidth);
-  const aBase = a * stride;
-  const bBase = b * stride;
-  const scratch = grid.swapStateScratch;
+  if (width > 0) {
+    const aBase = a * stride;
+    const bBase = b * stride;
+    const scratch = grid.swapStateScratch;
 
-  for (let slot = 0; slot < width; slot++) scratch[slot] = arrays.state[aBase + slot];
-  for (let slot = 0; slot < width; slot++) arrays.state[aBase + slot] = arrays.state[bBase + slot];
-  for (let slot = 0; slot < width; slot++) arrays.state[bBase + slot] = scratch[slot];
+    for (let slot = 0; slot < width; slot++) scratch[slot] = arrays.state[aBase + slot];
+    for (let slot = 0; slot < width; slot++) arrays.state[aBase + slot] = arrays.state[bBase + slot];
+    for (let slot = 0; slot < width; slot++) arrays.state[bBase + slot] = scratch[slot];
+  }
 
   const type = arrays.types[a];
   arrays.types[a] = arrays.types[b];
@@ -252,11 +256,13 @@ export function swapCells(grid: NumericGrid, elements: readonly CompiledElement[
   arrays.classBits[a] = arrays.classBits[b];
   arrays.classBits[b] = classes;
 
-  const aNowActive = !elements[arrays.types[a]].dormant;
-  const bNowActive = !elements[arrays.types[b]].dormant;
-  if (aNowActive !== bNowActive) {
-    grid.setActive(a, aNowActive);
-    grid.setActive(b, bNowActive);
+  if (grid.trackActive) {
+    const aNowActive = !elements[arrays.types[a]].dormant;
+    const bNowActive = !elements[arrays.types[b]].dormant;
+    if (aNowActive !== bNowActive) {
+      grid.setActive(a, aNowActive);
+      grid.setActive(b, bNowActive);
+    }
   }
 
   arrays.versions[a]++;

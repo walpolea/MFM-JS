@@ -603,6 +603,8 @@ interface FastEmitContext {
   owner: ElementDefinition | undefined;
   nextId: number;
   hoisted: string[];
+  typeMetadataHoisted: boolean;
+  nonselfTargets: Set<string>;
 }
 
 function fastNumberLiteral(value: number): string {
@@ -693,6 +695,7 @@ function emitFastChooseTarget(
   const countVariable = `candidateCount${id}`;
   const iterationVariable = `index${id}`;
   const selectedTargetVariable = `targetCell${id}`;
+  if (!indexes.includes(0)) context.nonselfTargets.add(selectedTargetVariable);
   const matcher = (cellExpression: string) => fastMatcherExpression(context.registry, query, cellExpression);
   const body = indentFastSource(emitBody(selectedTargetVariable), "    ");
 
@@ -803,15 +806,173 @@ function fastTargetStateSlots(registry: ElementRegistry, field: string): number[
   return slots;
 }
 
+function fastDefinitionStateEntries(definition: ElementDefinition): { slot: number; value: number }[] {
+  const schema = definition.state ?? {};
+  return Object.keys(schema).map((field, slot) => {
+    const spec = schema[field];
+    return { slot, value: typeof spec === "number" ? spec : spec.defaultValue };
+  });
+}
+
+function fastDefinitionInitialClassBits(registry: ElementRegistry, definition: ElementDefinition): number {
+  let bits = 0;
+  for (const classification of definition.classes ?? []) bits |= registry.bitForClassification(classification);
+  return bits >>> 0;
+}
+
+function fastDefinitionDormant(definition: ElementDefinition): boolean {
+  return definition.dormant ?? (!definition.behavior && !definition.kernel && !definition.program);
+}
+
+function emitFastWriteType(
+  context: FastEmitContext,
+  cellExpression: string,
+  typeId: number,
+  stateOverrides?: Record<string, number>
+): string {
+  const definition = context.registry.definitionForType(typeId);
+  if (!definition) throw new Error(`Unknown fast write element type: ${typeId}`);
+  const schema = definition.state ?? {};
+  const lines = [
+    `types[${cellExpression}] = ${typeId};`,
+    `ages[${cellExpression}] = 0;`,
+    `colors[${cellExpression}] = ${(definition.color ?? 0xffffff) >>> 0};`,
+    `classBits[${cellExpression}] = ${fastDefinitionInitialClassBits(context.registry, definition)};`,
+    `versions[${cellExpression}]++;`,
+    `if (trackActive) grid.setActive(${cellExpression}, ${fastDefinitionDormant(definition) ? "false" : "true"});`,
+  ];
+
+  for (const { slot, value } of fastDefinitionStateEntries(definition)) {
+    lines.push(`state[${cellExpression} * stateStride + ${slot}] = ${fastNumberLiteral(value)};`);
+  }
+  for (const [field, value] of Object.entries(stateOverrides ?? {})) {
+    if (!(field in schema)) continue;
+    const slot = Object.keys(schema).indexOf(field);
+    lines.push(`state[${cellExpression} * stateStride + ${slot}] = ${fastNumberLiteral(value)};`);
+  }
+  return lines.join("\n");
+}
+
+function hoistFastTypeMetadata(context: FastEmitContext): void {
+  if (context.typeMetadataHoisted) return;
+  const stateWidths: number[] = [];
+  const dormantTypes: number[] = [];
+  for (let type = 0; ; type++) {
+    const definition = context.registry.definitionForType(type);
+    if (!definition) break;
+    stateWidths.push(Object.keys(definition.state ?? {}).length);
+    dormantTypes.push(fastDefinitionDormant(definition) ? 1 : 0);
+  }
+  context.hoisted.push(`const fastStateWidths = Uint8Array.from(${JSON.stringify(stateWidths)});`);
+  context.hoisted.push(`const fastDormantTypes = Uint8Array.from(${JSON.stringify(dormantTypes)});`);
+  context.typeMetadataHoisted = true;
+}
+
+function fastRegistryAllStateless(registry: ElementRegistry): boolean {
+  for (let type = 0; ; type++) {
+    const definition = registry.definitionForType(type);
+    if (!definition) break;
+    if (Object.keys(definition.state ?? {}).length > 0) return false;
+  }
+  return true;
+}
+
+function emitFastSwapCells(context: FastEmitContext, targetExpression: string): string {
+  hoistFastTypeMetadata(context);
+  const id = context.nextId++;
+  const typeA = `swapTypeA${id}`;
+  const typeB = `swapTypeB${id}`;
+  const temporary = `swapTemporary${id}`;
+  const cellActive = `swapCellActive${id}`;
+  const targetActive = `swapTargetActive${id}`;
+  const statelessSwap = `types[cell] = ${typeB};
+types[${targetExpression}] = ${typeA};
+let ${temporary} = ages[cell];
+ages[cell] = ages[${targetExpression}];
+ages[${targetExpression}] = ${temporary};
+${temporary} = colors[cell];
+colors[cell] = colors[${targetExpression}];
+colors[${targetExpression}] = ${temporary};
+${temporary} = classBits[cell];
+classBits[cell] = classBits[${targetExpression}];
+classBits[${targetExpression}] = ${temporary};
+if (trackActive) {
+  const ${cellActive} = fastDormantTypes[${typeB}] === 0;
+  const ${targetActive} = fastDormantTypes[${typeA}] === 0;
+  if (${cellActive} !== ${targetActive}) {
+    grid.setActive(cell, ${cellActive});
+    grid.setActive(${targetExpression}, ${targetActive});
+  }
+}
+versions[cell]++;
+versions[${targetExpression}]++;`;
+  const declarations = `const ${typeA} = types[cell];
+  const ${typeB} = types[${targetExpression}];`;
+
+  if (fastRegistryAllStateless(context.registry)) {
+    return `{
+  ${declarations}
+${indentFastSource(statelessSwap, "  ")}
+}`;
+  }
+
+  return `{
+  ${declarations}
+  if ((fastStateWidths[${typeA}] | fastStateWidths[${typeB}]) === 0) {
+${indentFastSource(statelessSwap, "    ")}
+  } else {
+    swapCells(grid, elements, cell, ${targetExpression});
+  }
+}`;
+}
+
+function emitFastMoveCells(context: FastEmitContext, targetExpression: string, leavingType: number): string {
+  hoistFastTypeMetadata(context);
+  const id = context.nextId++;
+  const sourceType = `moveSourceType${id}`;
+  const statelessCopy = `types[${targetExpression}] = ${sourceType};
+ages[${targetExpression}] = ages[cell];
+colors[${targetExpression}] = colors[cell];
+classBits[${targetExpression}] = classBits[cell];
+versions[${targetExpression}]++;
+if (trackActive) grid.setActive(${targetExpression}, fastDormantTypes[${sourceType}] === 0);`;
+  const writeLeaving = indentFastSource(emitFastWriteType(context, "cell", leavingType), "  ");
+
+  if (fastRegistryAllStateless(context.registry)) {
+    return `{
+  const ${sourceType} = types[cell];
+${indentFastSource(statelessCopy, "  ")}
+${writeLeaving}
+}`;
+  }
+
+  return `{
+  const ${sourceType} = types[cell];
+  if (fastStateWidths[${sourceType}] === 0) {
+${indentFastSource(statelessCopy, "    ")}
+  } else {
+    copyCell(grid, elements, cell, ${targetExpression});
+  }
+${writeLeaving}
+}`;
+}
+
+function fastTargetIsBound(targetVariable: string): boolean {
+  return targetVariable !== "rootTarget";
+}
+
+function fastTargetIsNonself(context: FastEmitContext, targetVariable: string): boolean {
+  return context.nonselfTargets.has(targetVariable);
+}
+
 function emitFastAggregate(node: SwapAnyNode | MoveAnyNode, context: FastEmitContext): string {
   const emitted = emitFastChooseTarget(node.indexes, node.query, context, (selectedTargetVariable) => {
     if (node.op === "swap-any") {
-      return `swapCells(grid, elements, cell, ${selectedTargetVariable});
+      return `${emitFastSwapCells(context, selectedTargetVariable)}
 changed = true;`;
     }
     const leavingType = context.registry.resolveType(node.leaving);
-    return `copyCell(grid, elements, cell, ${selectedTargetVariable});
-writeType(grid, elements, cell, ${leavingType});
+    return `${emitFastMoveCells(context, selectedTargetVariable, leavingType)}
 changed = true;`;
   });
   const chanceValue = node.chance ?? 1;
@@ -885,7 +1046,7 @@ function emitFastNode(node: ProgramNode, context: FastEmitContext, targetVariabl
     case "select-random":
       return emitFastSelectRandom(node, context);
     case "destroy-self":
-      return `writeType(grid, elements, cell, emptyId);
+      return `${emitFastWriteType(context, "cell", context.registry.emptyId)}
 changed = true;`;
     case "write-self-state": {
       const slot = stateSlot(context.owner?.state, node.field);
@@ -898,12 +1059,14 @@ changed = true;`;
       const slotVariable = `targetStateSlot${id}`;
       context.hoisted.push(`const ${slotsVariable} = Int32Array.from(${JSON.stringify(fastTargetStateSlots(context.registry, node.field))});`);
       const access = `state[${targetVariable} * stateStride + ${slotVariable}]`;
+      const writeBody = `const ${slotVariable} = ${slotsVariable}[types[${targetVariable}]];
+if (${slotVariable} >= 0) {
+  ${fastStateWriteStatement(access, node.value, node.mode)}
+  changed = true;
+}`;
+      if (fastTargetIsBound(targetVariable)) return writeBody;
       return `if (${targetVariable} >= 0 && valid[${targetVariable}] === 1) {
-  const ${slotVariable} = ${slotsVariable}[types[${targetVariable}]];
-  if (${slotVariable} >= 0) {
-    ${fastStateWriteStatement(access, node.value, node.mode)}
-    changed = true;
-  }
+${indentFastSource(writeBody, "  ")}
 }`;
     }
     case "if-self-state": {
@@ -938,40 +1101,51 @@ ${indentFastSource(thenBody, "  ")}
       const elseNodes = node.else ?? [];
       const elseBody = elseNodes.length > 0 ? emitFastChain(elseNodes, context, targetVariable) : "";
       const elseSource = elseBody.length > 0 ? ` else {\n${indentFastSource(elseBody, "  ")}\n}` : "";
-      return `if (${targetVariable} >= 0 && (${fastMatcherExpression(context.registry, node.query, targetVariable)})) {\n${indentFastSource(thenBody, "  ")}\n}${elseSource}`;
+      const targetCondition = fastTargetIsBound(targetVariable)
+        ? `(${fastMatcherExpression(context.registry, node.query, targetVariable)})`
+        : `${targetVariable} >= 0 && (${fastMatcherExpression(context.registry, node.query, targetVariable)})`;
+      return `if (${targetCondition}) {\n${indentFastSource(thenBody, "  ")}\n}${elseSource}`;
     }
-    case "swap-target":
-      return `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {
-  swapCells(grid, elements, cell, ${targetVariable});
-  changed = true;
+    case "swap-target": {
+      const swapBody = `${emitFastSwapCells(context, targetVariable)}
+changed = true;`;
+      if (fastTargetIsBound(targetVariable) && fastTargetIsNonself(context, targetVariable)) return swapBody;
+      const guard = fastTargetIsBound(targetVariable)
+        ? `if (${targetVariable} !== cell) {`
+        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {`;
+      return `${guard}
+${indentFastSource(swapBody, "  ")}
 }`;
+    }
     case "move-target": {
       const leavingType = context.registry.resolveType(node.leaving);
-      return `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {
-  copyCell(grid, elements, cell, ${targetVariable});
-  writeType(grid, elements, cell, ${leavingType});
-  changed = true;
+      const moveBody = `${emitFastMoveCells(context, targetVariable, leavingType)}
+changed = true;`;
+      if (fastTargetIsBound(targetVariable) && fastTargetIsNonself(context, targetVariable)) return moveBody;
+      const guard = fastTargetIsBound(targetVariable)
+        ? `if (${targetVariable} !== cell) {`
+        : `if (${targetVariable} >= 0 && ${targetVariable} !== cell && valid[${targetVariable}] === 1) {`;
+      return `${guard}
+${indentFastSource(moveBody, "  ")}
 }`;
     }
     case "mutate-target": {
       const elementType = context.registry.resolveType(node.element);
-      const stateFields = Object.keys(context.registry.definitionForType(elementType)?.state ?? {});
-      const overrideWrites = Object.entries(node.stateOverrides ?? {})
-        .map(([field, value]) => ({ slot: stateFields.indexOf(field), value }))
-        .filter(({ slot }) => slot >= 0)
-        .map(({ slot, value }) => `  state[${targetVariable} * stateStride + ${slot}] = ${fastNumberLiteral(value)};`)
-        .join("\n");
+      const mutateBody = `${emitFastWriteType(context, targetVariable, elementType, node.stateOverrides)}
+changed = true;`;
+      if (fastTargetIsBound(targetVariable)) return mutateBody;
       return `if (${targetVariable} >= 0 && valid[${targetVariable}] === 1) {
-  writeType(grid, elements, ${targetVariable}, ${elementType});
-${overrideWrites}
-  changed = true;
+${indentFastSource(mutateBody, "  ")}
 }`;
     }
-    case "destroy-target":
+    case "destroy-target": {
+      const destroyBody = `${emitFastWriteType(context, targetVariable, context.registry.emptyId)}
+changed = true;`;
+      if (fastTargetIsBound(targetVariable)) return destroyBody;
       return `if (${targetVariable} >= 0 && valid[${targetVariable}] === 1) {
-  writeType(grid, elements, ${targetVariable}, emptyId);
-  changed = true;
+${indentFastSource(destroyBody, "  ")}
 }`;
+    }
   }
 }
 
@@ -979,22 +1153,30 @@ function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNo
   if (!nodes.every(fastNodeSupported)) return undefined;
 
   try {
-    const context: FastEmitContext = { registry, owner, nextId: 0, hoisted: [] };
+    const context: FastEmitContext = { registry, owner, nextId: 0, hoisted: [], typeMetadataHoisted: false, nonselfTargets: new Set() };
     const body = emitFastChain(nodes, context, "rootTarget");
+    const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(body);
+    const declarations = [
+      "const grid = runtime.grid;",
+      "const arrays = grid.arrays;",
+      ...(uses("types") ? ["const types = arrays.types;"] : []),
+      ...(uses("classBits") ? ["const classBits = arrays.classBits;"] : []),
+      ...(uses("ages") ? ["const ages = arrays.ages;"] : []),
+      ...(uses("colors") ? ["const colors = arrays.colors;"] : []),
+      ...(uses("versions") ? ["const versions = arrays.versions;"] : []),
+      ...(uses("valid") ? ["const valid = arrays.valid;"] : []),
+      ...(uses("state") ? ["const state = arrays.state;"] : []),
+      ...(uses("stateStride") ? ["const stateStride = grid.stateStride;"] : []),
+      ...(uses("offsets") ? ["const offsets = grid.windowCellOffsets;"] : []),
+      ...(uses("elements") ? ["const elements = runtime.registry.elements;"] : []),
+      ...(uses("random") ? ["const random = runtime.random;"] : []),
+      ...(uses("trackActive") ? ["const trackActive = grid.trackActive;"] : []),
+      ...(uses("rootTarget") ? ["const rootTarget = -1;"] : []),
+    ];
     const source = `"use strict";
 ${context.hoisted.join("\n")}
 return function fastProgram(runtime, cell) {
-  const grid = runtime.grid;
-  const arrays = grid.arrays;
-  const types = arrays.types;
-  const classBits = arrays.classBits;
-  const valid = arrays.valid;
-  const state = arrays.state;
-  const stateStride = grid.stateStride;
-  const offsets = grid.windowCellOffsets;
-  const elements = runtime.registry.elements;
-  const random = runtime.random;
-  const rootTarget = -1;
+${indentFastSource(declarations.join("\n"), "  ")}
   let changed = false;
 ${indentFastSource(body, "  ")}
 };`;

@@ -352,6 +352,8 @@ test("compiled target mutation and target state writes use the selected event-wi
 test("generated mutation kernels apply numeric state overrides after type defaults", () => {
   const Battery = defineElement({
     name: "OVERRIDE_BATTERY",
+    color: 0x123456,
+    classes: ["POWERED"],
     state: { charge: 2 },
   });
   const Spawner = defineElement({
@@ -365,6 +367,114 @@ test("generated mutation kernels apply numeric state overrides after type defaul
   engine.runEventAt(1, 0);
   assert.equal(engine.typeAt(1, 1), engine.resolve(Battery));
   assert.equal(engine.readStateAt(1, 1, "charge"), 9);
+  const batteryCell = engine.grid.coordinateToIndex(1, 1);
+  assert.equal(engine.grid.arrays.colors[batteryCell], 0x123456);
+  assert.equal(engine.grid.arrays.classBits[batteryCell], engine.registry.bitForClassification("POWERED"));
+  assert.equal(engine.grid.arrays.ages[batteryCell], 0);
+});
+
+test("generated movement kernels match interpreted state, metadata, and active tracking", () => {
+  const definitions = (programImplementation) => ({
+    Mover: defineElement({
+      name: "STATEFUL_DIFFERENTIAL_MOVER",
+      state: { charge: 3, mode: 1 },
+      programImplementation,
+      program: [moveAny(EW.ADJACENT8WAY, "EMPTY", Empty, 1.3)],
+    }),
+    Swapper: defineElement({
+      name: "STATEFUL_DIFFERENTIAL_SWAPPER",
+      state: { energy: 2 },
+      programImplementation,
+      program: [swapAny(EW.S_TRIAD, undefined, 1.7)],
+    }),
+  });
+  const fastDefinitions = definitions("auto");
+  const interpretedDefinitions = definitions("interpreted");
+  const fastEngine = new Engine({ width: 9, height: 9, elements: [Empty, Res, fastDefinitions.Mover, fastDefinitions.Swapper], seed: 31, activeOnly: true });
+  const interpretedEngine = new Engine({ width: 9, height: 9, elements: [Empty, Res, interpretedDefinitions.Mover, interpretedDefinitions.Swapper], seed: 31, activeOnly: true });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(fastDefinitions.Mover)].kernel.name, "fastProgram");
+  assert.notEqual(interpretedEngine.registry.elements[interpretedEngine.resolve(interpretedDefinitions.Mover)].kernel.name, "fastProgram");
+
+  for (let y = 1; y < 8; y++) {
+    for (let x = 1; x < 8; x++) {
+      const value = (x * 7 + y * 11) % 17;
+      const fastElement = value < 2 ? fastDefinitions.Mover : value < 4 ? fastDefinitions.Swapper : value < 6 ? Res : Empty;
+      const interpretedElement = value < 2 ? interpretedDefinitions.Mover : value < 4 ? interpretedDefinitions.Swapper : value < 6 ? Res : Empty;
+      fastEngine.paint(x, y, fastElement);
+      interpretedEngine.paint(x, y, interpretedElement);
+    }
+  }
+
+  for (let step = 0; step < 200; step++) {
+    const x = 1 + ((step * 5 + 2) % 7);
+    const y = 1 + ((step * 3 + 1) % 7);
+    fastEngine.runEventAt(x, y);
+    interpretedEngine.runEventAt(x, y);
+  }
+
+  assert.equal(interpretedEngine.grid.activeCount, fastEngine.grid.activeCount);
+  for (const cell of fastEngine.grid.centers) {
+    for (const arrayName of ["types", "ages", "colors", "classBits", "versions", "activeSlots"]) {
+      assert.equal(
+        interpretedEngine.grid.arrays[arrayName][cell],
+        fastEngine.grid.arrays[arrayName][cell],
+        `${arrayName} at cell ${cell}`
+      );
+    }
+    for (let slot = 0; slot < fastEngine.grid.stateStride; slot++) {
+      const stateIndex = cell * fastEngine.grid.stateStride + slot;
+      assert.equal(interpretedEngine.grid.arrays.state[stateIndex], fastEngine.grid.arrays.state[stateIndex], `state ${slot} at cell ${cell}`);
+    }
+  }
+});
+
+test("generated origin movement semantics match interpreted swap and move behavior", () => {
+  const definitions = (programImplementation) => ({
+    SelfSwapper: defineElement({
+      name: "ORIGIN_SWAPPER",
+      programImplementation,
+      program: [swapAny([0])],
+    }),
+    SelfMover: defineElement({
+      name: "ORIGIN_MOVER",
+      programImplementation,
+      program: [moveAny([0], undefined, Res)],
+    }),
+    TargetSwapper: defineElement({
+      name: "ORIGIN_TARGET_SWAPPER",
+      programImplementation,
+      program: [targetAny([0]).swap()],
+    }),
+  });
+  const fastDefinitions = definitions("auto");
+  const interpretedDefinitions = definitions("interpreted");
+  const fastEngine = new Engine({ width: 3, height: 3, elements: [Empty, Res, fastDefinitions.SelfSwapper, fastDefinitions.SelfMover, fastDefinitions.TargetSwapper], seed: 37 });
+  const interpretedEngine = new Engine({ width: 3, height: 3, elements: [Empty, Res, interpretedDefinitions.SelfSwapper, interpretedDefinitions.SelfMover, interpretedDefinitions.TargetSwapper], seed: 37 });
+  assert.equal(fastEngine.registry.elements[fastEngine.resolve(fastDefinitions.SelfMover)].kernel.name, "fastProgram");
+  assert.notEqual(interpretedEngine.registry.elements[interpretedEngine.resolve(interpretedDefinitions.SelfMover)].kernel.name, "fastProgram");
+
+  fastEngine.paint(0, 0, fastDefinitions.SelfSwapper);
+  fastEngine.paint(1, 0, fastDefinitions.SelfMover);
+  fastEngine.paint(2, 0, fastDefinitions.TargetSwapper);
+  interpretedEngine.paint(0, 0, interpretedDefinitions.SelfSwapper);
+  interpretedEngine.paint(1, 0, interpretedDefinitions.SelfMover);
+  interpretedEngine.paint(2, 0, interpretedDefinitions.TargetSwapper);
+
+  for (let x = 0; x < 3; x++) {
+    fastEngine.runEventAt(x, 0);
+    interpretedEngine.runEventAt(x, 0);
+  }
+
+  assert.equal(fastEngine.typeAt(1, 0), fastEngine.resolve(Res));
+  assert.equal(interpretedEngine.typeAt(1, 0), interpretedEngine.resolve(Res));
+  assert.equal(fastEngine.typeAt(2, 0), fastEngine.resolve(fastDefinitions.TargetSwapper));
+  for (let x = 0; x < 3; x++) {
+    const fastCell = fastEngine.grid.coordinateToIndex(x, 0);
+    const interpretedCell = interpretedEngine.grid.coordinateToIndex(x, 0);
+    assert.equal(interpretedEngine.grid.arrays.types[interpretedCell], fastEngine.grid.arrays.types[fastCell], `type at ${x}`);
+    assert.equal(interpretedEngine.grid.arrays.versions[interpretedCell], fastEngine.grid.arrays.versions[fastCell], `versions at ${x}`);
+    assert.equal(interpretedEngine.grid.arrays.activeSlots[interpretedCell], fastEngine.grid.arrays.activeSlots[fastCell], `active slot at ${x}`);
+  }
 });
 
 test("generated aggregate movement kernels preserve selection and move semantics", () => {
