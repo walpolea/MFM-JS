@@ -138,7 +138,7 @@ const finalElementCount = countType(engine, activeElement);
 console.log(
   `continuous-tile ${process.env.MFM_FILL ?? "dense"} sand ${width}x${height}: ${(probes / elapsed / 1000).toFixed(2)}M probes/s, ${(activeEvents / elapsed / 1000).toFixed(2)}M active-events/s across ${workerCount} workers${targetAer ? `, target AER ${targetAer}` : ""}, AER ${averageEventRate(probes, width * height, elapsed).toFixed(1)}/site/s`
 );
-console.log(`tile AER range ${minimumTileAer.toFixed(1)}-${maximumTileAer.toFixed(1)}, boundary events ${((boundaryEvents / Math.max(1, probes)) * 100).toFixed(1)}%, lock spins/probe ${(spins / Math.max(1, probes)).toFixed(3)}`);
+console.log(`tile AER range ${minimumTileAer.toFixed(1)}-${maximumTileAer.toFixed(1)}, boundary executions ${((boundaryEvents / Math.max(1, probes)) * 100).toFixed(1)}%, lock spins/probe ${(spins / Math.max(1, probes)).toFixed(3)}`);
 console.log(`type conservation: ${initialElementCount} -> ${finalElementCount} ${initialElementCount === finalElementCount ? "ok" : "FAILED"}`);
 
 await Promise.all(workers.map((worker) => worker.terminate()));

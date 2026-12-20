@@ -285,6 +285,8 @@ test("tile interiors beyond the event-window guard require no locks", () => {
   assert.ok(tile);
   const ids = new Int32Array(8);
   assert.equal(boundaryLockIds(layout, tile, tile.x0 + 32, tile.y0 + 32, 4, ids), 0);
+  assert.equal(boundaryLockIds(layout, tile, tile.x0 + 8, tile.y0 + 32, 4, ids), 0);
+  assert.equal(boundaryLockIds(layout, tile, tile.x0 + 7, tile.y0 + 32, 4, ids), 1);
   const locks = createTileLocks(layout, true);
   assert.equal(locks.length, layout.lockCount);
 });

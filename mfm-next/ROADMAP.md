@@ -10,7 +10,7 @@ The central design principle is:
 
 Already implemented:
 
-- continuous persistent-tile worker scheduling with boundary locking, including rectangular tile dimensions
+- continuous persistent-tile worker scheduling with boundary locking, including rectangular tile dimensions, flattened uniform center selection, dormant-probe fast paths, and a minimal radius-derived boundary guard
 - global and per-tile AER measurement in the browser demo
 - sequential, disjoint-block, batch-tile, continuous-tile, and continuous-tile-matrix benchmark entry points
 - generated kernels covering the complete current declarative IR, including Sand, Water, DReg-style branch interactions, aggregate movement, sequencing, neighbor counting, and state operations; generation failure still falls back to the closure-compiled reference implementation
@@ -218,7 +218,7 @@ After the rule IR stabilizes, optimize in this order:
    - continue flattening hot operations and constant folding without interpolating author-controlled strings into generated source
    - use the explicit interpreted compiler mode for differential regression tests as the IR grows
 2. **Scheduler optimization**
-   - reduce boundary-lock convoying
+   - continue reducing boundary-lock convoying and probe-loop overhead
    - measure ownership imbalance through tile AER
    - investigate work stealing or ownership migration
 3. **Rendering**

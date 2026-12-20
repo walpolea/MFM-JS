@@ -15,8 +15,17 @@ const engine = new Engine({
 const radius = 4;
 const lockIdScratch = new Int32Array(8);
 const tiles = workerData.tiles;
+const tileWidths = Int32Array.from(tiles, (tile) => tile.x1 - tile.x0);
+const tileWidthShifts = Int32Array.from(tileWidths, (width) => (width & (width - 1)) === 0 ? 31 - Math.clz32(width) : -1);
 const layout = workerData.layout;
 const locks = workerData.locks;
+const random = engine.random;
+const grid = engine.grid;
+const types = grid.arrays.types;
+const dormantByType = engine.dormantByType;
+const skipDormant = engine.skipDormant;
+const paddedWidth = grid.paddedWidth;
+const gridRadius = grid.radius;
 
 parentPort.on("message", (message) => {
   let probes = 0;
@@ -24,27 +33,36 @@ parentPort.on("message", (message) => {
   let boundaryEvents = 0;
   let spins = 0;
 
-  for (const tile of tiles) {
-    const tileWidth = tile.x1 - tile.x0;
+  for (let tileIndex = 0; tileIndex < tiles.length; tileIndex++) {
+    const tile = tiles[tileIndex];
+    const tileWidth = tileWidths[tileIndex];
+    const tileWidthShift = tileWidthShifts[tileIndex];
     const tileHeight = tile.y1 - tile.y0;
+    const tileArea = tileWidth * tileHeight;
     for (let index = 0; index < message.eventsPerTile; index++) {
-      const x = tile.x0 + engine.random.below(tileWidth);
-      const y = tile.y0 + engine.random.below(tileHeight);
-      const cell = engine.grid.coordinateToIndex(x, y);
-      const dormant = engine.dormantByType[engine.grid.arrays.types[cell]] === 1;
-      const lockCount = boundaryLockIds(layout, tile, x, y, radius, lockIdScratch);
+      const pick = random.below(tileArea);
+      const localX = tileWidthShift >= 0 ? pick & (tileWidth - 1) : pick % tileWidth;
+      const localY = tileWidthShift >= 0 ? pick >>> tileWidthShift : Math.floor(pick / tileWidth);
+      const x = tile.x0 + localX;
+      const y = tile.y0 + localY;
+      const cell = (y + gridRadius) * paddedWidth + x + gridRadius;
+      const dormant = dormantByType[types[cell]] === 1;
+      const executes = !dormant || !skipDormant;
 
       probes++;
       if (!dormant) activeEvents++;
+      if (!executes) continue;
+
+      const lockCount = boundaryLockIds(layout, tile, x, y, radius, lockIdScratch);
       if (lockCount === 0) {
-        if (!dormant || !engine.skipDormant) engine.executeEvent(cell);
+        engine.executeEvent(cell);
         continue;
       }
 
       boundaryEvents++;
       spins += acquireAtomicLocks(locks, lockIdScratch, lockCount);
       try {
-        if (!dormant || !engine.skipDormant) engine.executeEvent(cell);
+        engine.executeEvent(cell);
       } finally {
         releaseAtomicLocks(locks, lockIdScratch, lockCount);
       }

@@ -123,7 +123,7 @@ export function boundaryLockIds(
   radius: number,
   ids: Int32Array
 ): number {
-  const guard = radius * 2 + 1;
+  const guard = radius * 2;
   const nearLeft = x - tile.x0 < guard && tile.x0 > 0;
   const nearRight = tile.x1 - 1 - x < guard && tile.x1 < layout.width;
   const nearTop = y - tile.y0 < guard && tile.y0 > 0;

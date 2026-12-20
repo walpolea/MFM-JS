@@ -25,7 +25,18 @@ const lockIdScratch = new Int32Array(8);
 const localProbeCounts = new Uint32Array(workerData.tiles.length);
 const tiles = workerData.tiles;
 const tileAreas = tiles.map((tile) => (tile.x1 - tile.x0) * (tile.y1 - tile.y0));
+const tileWidths = Int32Array.from(tiles, (tile) => tile.x1 - tile.x0);
+const tileWidthShifts = Int32Array.from(tileWidths, (width) => (width & (width - 1)) === 0 ? 31 - Math.clz32(width) : -1);
+const tileX0s = Int32Array.from(tiles, (tile) => tile.x0);
+const tileY0s = Int32Array.from(tiles, (tile) => tile.y0);
 const totalTileArea = tileAreas.reduce((sum, area) => sum + area, 0);
+const random = engine.random;
+const grid = engine.grid;
+const types = grid.arrays.types;
+const dormantByType = engine.dormantByType;
+const skipDormant = engine.skipDormant;
+const paddedWidth = grid.paddedWidth;
+const gridRadius = grid.radius;
 const layout = workerData.layout;
 const locks = workerData.locks;
 const control = workerData.control;
@@ -65,31 +76,34 @@ for (;;) {
 
   for (let index = 0; index < eventsPerSlice; index++) {
     let localTileIndex = 0;
-    if (tiles.length > 1) {
-      let pick = engine.random.below(totalTileArea);
-      while (pick >= tileAreas[localTileIndex]) pick -= tileAreas[localTileIndex++];
-    }
+    let pick = random.below(totalTileArea);
+    while (pick >= tileAreas[localTileIndex]) pick -= tileAreas[localTileIndex++];
     const tile = tiles[localTileIndex];
-    const tileWidth = tile.x1 - tile.x0;
-    const tileHeight = tile.y1 - tile.y0;
-    const x = tile.x0 + engine.random.below(tileWidth);
-    const y = tile.y0 + engine.random.below(tileHeight);
-    const cell = engine.grid.coordinateToIndex(x, y);
-    const dormant = engine.dormantByType[engine.grid.arrays.types[cell]] === 1;
-    const lockCount = boundaryLockIds(layout, tile, x, y, radius, lockIdScratch);
+    const tileWidth = tileWidths[localTileIndex];
+    const tileWidthShift = tileWidthShifts[localTileIndex];
+    const localX = tileWidthShift >= 0 ? pick & (tileWidth - 1) : pick % tileWidth;
+    const localY = tileWidthShift >= 0 ? pick >>> tileWidthShift : Math.floor(pick / tileWidth);
+    const x = tileX0s[localTileIndex] + localX;
+    const y = tileY0s[localTileIndex] + localY;
+    const cell = (y + gridRadius) * paddedWidth + x + gridRadius;
+    const dormant = dormantByType[types[cell]] === 1;
+    const executes = !dormant || !skipDormant;
 
     probes++;
     localProbeCounts[localTileIndex]++;
     if (!dormant) activeEvents++;
+    if (!executes) continue;
+
+    const lockCount = boundaryLockIds(layout, tile, x, y, radius, lockIdScratch);
     if (lockCount === 0) {
-      if (!dormant || !engine.skipDormant) engine.executeEvent(cell);
+      engine.executeEvent(cell);
       continue;
     }
 
     boundaryEvents++;
     spins += acquireAtomicLocks(locks, lockIdScratch, lockCount);
     try {
-      if (!dormant || !engine.skipDormant) engine.executeEvent(cell);
+      engine.executeEvent(cell);
     } finally {
       releaseAtomicLocks(locks, lockIdScratch, lockCount);
     }
