@@ -1,6 +1,7 @@
 import { defineElement } from "../../core/definition";
-import { DecayWall } from "./DecayWall";
-import { Director } from "./Director";
+import { LoopDirector } from "./LoopDirector";
+import { LoopWall } from "./LoopWall";
+import { WonkyDirector } from "./WonkyDirector";
 import { makeRepeller } from "./repel";
 import {
   directionalMoveIndex,
@@ -32,7 +33,7 @@ function makeBigTail(self: { read(field: string): number | undefined }, ew: Para
     directionalMoveIndex(turnLeft(heading), ew.random),
   ];
   for (const index of tailSites) {
-    if (ew.is(index, "EMPTY")) ew.mutate(index, DecayWall, { lifeSpan: 150 });
+    if (ew.is(index, "EMPTY")) ew.mutate(index, LoopWall, { lifeSpan: 150 });
   }
 }
 
@@ -58,14 +59,15 @@ export const Looper = defineElement({
     }
 
     if ((self.read("wonky") ?? 0) === 1) {
+      const age = self.age;
       const movedTo = moveDirectionally(
         ew,
         self,
-        [DecayWall, "EMPTY"],
-        Director,
+        ["DECAY WALL", "EMPTY"],
+        WonkyDirector,
         { pointing: turnRight(heading), lifeSpan: 50 }
       );
-      if (self.age % 5 === 0) heading = slightRight(heading);
+      if (age % 5 === 0) heading = slightRight(heading);
       if (movedTo >= 0) ew.write(movedTo, "heading", heading);
       else self.write("heading", heading);
       return;
@@ -77,8 +79,8 @@ export const Looper = defineElement({
     const movedTo = moveDirectionally(
       ew,
       self,
-      [DecayWall, Director, "EMPTY"],
-      leavesDirector ? Director : undefined,
+      [LoopWall, LoopDirector, "EMPTY"],
+      leavesDirector ? LoopDirector : undefined,
       leavesDirector ? { pointing: turnRight(heading), lifeSpan: 100 } : undefined
     );
 

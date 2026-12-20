@@ -22,6 +22,7 @@ export const SwapLine = defineElement({
   state: {
     heading: 0,
     phase: PHASE_BUILD,
+    lineId: 0,
   },
   behavior: (self, ew) => {
     const heading = self.read("heading") ?? 0;
@@ -29,9 +30,10 @@ export const SwapLine = defineElement({
     const right = directionIndex(turnRight(heading));
     const fronts = frontIndexes(heading);
 
-    if (ew.is(fronts[0], "SWAPLINE")) {
-      ew.destroy(0);
-      return;
+    let lineId = self.read("lineId") ?? 0;
+    if (lineId <= 0) {
+      lineId = ew.random.below(0x7fffffff) + 1;
+      self.write("lineId", lineId);
     }
 
     const phase = self.read("phase") ?? PHASE_BUILD;
@@ -41,13 +43,13 @@ export const SwapLine = defineElement({
       if (ew.any([...leftFront, ...rightFront], "SWAPLINE")) return;
 
       if (ew.is(left, "EMPTY")) {
-        ew.mutate(left, SwapLine, { heading, phase: PHASE_BUILD });
+        ew.mutate(left, SwapLine, { heading, phase: PHASE_BUILD, lineId });
       } else {
         self.color = 0xcccc00;
       }
 
       if (ew.is(right, "EMPTY")) {
-        ew.mutate(right, SwapLine, { heading, phase: PHASE_BUILD });
+        ew.mutate(right, SwapLine, { heading, phase: PHASE_BUILD, lineId });
         self.color = 0xffff00;
       }
 
@@ -70,10 +72,15 @@ export const SwapLine = defineElement({
 
     if (phase === PHASE_SWAP) {
       self.color = 0xff6600;
+
+      if (ew.is(fronts[0], "SWAPLINE")) return;
+
       const leftBack = frontIndexes(turnLeft(veerLeft(heading))).slice(0, 2);
       const rightBack = frontIndexes(turnRight(veerRight(heading))).slice(0, 2);
-      const shouldSwap = !ew.any([...fronts, ...leftBack, ...rightBack], "SWAPLINE");
-      if (shouldSwap) swapDirectionally(ew, self, "ANY");
+      const waitingForOwnLine = [...leftBack, ...rightBack].some(
+        (index) => ew.is(index, "SWAPLINE") && (ew.read(index, "lineId") ?? 0) === lineId
+      );
+      if (!waitingForOwnLine) swapDirectionally(ew, self, "ANY");
       if (!ew.exists(fronts[0])) self.write("phase", PHASE_DIE);
       return;
     }

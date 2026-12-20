@@ -97,7 +97,7 @@ http://127.0.0.1:5174/?elements=/demo/custom-elements.ts
 http://127.0.0.1:5174/?elements=/demo/mfmjs-elements.ts
 ```
 
-The second module demonstrates the imperative legacy mfm-js compatibility catalog: colored granular variants, structural walls/builders, Goops, SwapLines, ForkBomb/AntiForkBomb, linked SwapWorms, Loopers, Wanderers, Directors, Swamp organisms, HardCell3, WormTrap, MeshNet, Sentry, and Signal. Legacy headings, phases, modes, and statuses are numeric state in these ports; inspect `src/elements/mfmjs/wayfinding.ts` before changing directional agents.
+The second module demonstrates the imperative legacy mfm-js compatibility catalog: colored granular variants, structural walls/builders, Goops, SwapLines, ForkBomb/AntiForkBomb, linked SwapWorms, Loopers, Wanderers, Directors, Swamp organisms, HardCell3, WormTrap, MeshNet, Sentry, and Signal. Legacy headings, phases, modes, statuses, and SwapLine line identities are numeric state in these ports; inspect `src/elements/mfmjs/wayfinding.ts` before changing directional agents. Looper trails use exact inert trail element types rather than active Directors.
 
 If the dev server is not running, start it from the repository root with `npm run dev:next`. Verify that:
 

@@ -26,7 +26,9 @@ export { HardCell3x8 } from "./HardCell3x8";
 export { HC3Goop } from "./HC3Goop";
 export { LifeGoop } from "./LifeGoop";
 export { LivingWall } from "./LivingWall";
+export { LoopDirector } from "./LoopDirector";
 export { Looper } from "./Looper";
+export { LoopWall } from "./LoopWall";
 export { MeshNet } from "./MeshNet";
 export { Mosquito } from "./Mosquito";
 export { PinkSand } from "./PinkSand";
@@ -49,6 +51,7 @@ export { Wall } from "./Wall";
 export { WallGoop } from "./WallGoop";
 export { WaterGrid } from "./WaterGrid";
 export { WaterLine } from "./WaterLine";
+export { WonkyDirector } from "./WonkyDirector";
 export { WonkyLooper } from "./WonkyLooper";
 export {
   Wanderer,
