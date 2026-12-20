@@ -227,11 +227,15 @@ After the rule IR stabilizes, optimize in this order:
    - avoid full-canvas conversion/upload when little changed
 4. **WASM**
    - predictable numeric CPU execution once the IR is stable
-5. **WebGPU**
-   - synchronous or conflict-resolved execution for simple massively parallel local rules
-   - hybrid CPU/GPU scheduling for complex agents
+5. **WebGPU** — first backend implemented and validated
+   - `src/gpu/wgsl.ts` compiles declarative-program registries into a single WGSL megakernel covering the full IR; queries compile to static type-set masks since the IR cannot mutate classification bits
+   - `src/gpu/engine.ts` executes spacing^2 sublattice phases per epoch (spacing follows the maximum certified access radius); within a phase event windows are mutually non-overlapping, so no locks or atomics exist anywhere
+   - statistical validation passes against the CPU engine's without-replacement epoch probing (worst z 0.76 across sand/water/dreg/stateful scenarios) with exact type conservation; residual divergence from random-probing CPU is probing statistics, not compiler semantics
+   - measured on AMD RDNA-1: ~1.7-3.8B events/sec radius-1 sand at 1024x512, ~0.4-1.0B with radius-4 water registered, and ~16.8B events/sec at 4096x2048 — throughput is dispatch-pipeline-bound, so the advantage grows with grid size
+   - `gpu-demo.html` renders the types buffer directly on GPU and sustains ~600 epochs/sec (~315M events/sec) interactively
+   - remaining work: 32-type limit (u32 type-set masks), imperative elements are inert on GPU (hybrid CPU fallback), heterogeneous per-radius phasing, dispatch-encoding cost dominates small grids, more than-32-type catalogs, demo integration with the studio palette/inspector
 
-Do not start with WebGPU. GPU execution needs a stable declarative IR and a deliberate conflict-resolution model.
+GPU execution needed a stable declarative IR and a deliberate conflict-resolution model; both exist now.
 
 ## Stable-v0 target shape
 

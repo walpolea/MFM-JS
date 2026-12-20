@@ -314,7 +314,7 @@ async function bench() {
     const startEpochs = gpu.epochsRun;
     const start = performance.now();
     while (performance.now() - start < 3000) {
-      await gpu.runEpochs(50);
+      await gpu.runEpochs(300);
     }
     const epochs = gpu.epochsRun - startEpochs;
     const seconds = (performance.now() - start) / 1000;
@@ -332,6 +332,28 @@ async function bench() {
     gpu.destroy();
   }
   log("comparison: cpu dense sand ~90M probes/sec on this machine");
+
+  // scaling test: is throughput dispatch-encode-bound or gpu-work-bound?
+  log("== grid-size scaling (mixed radius-4 registry) ==");
+  const mixedElements: ElementDefinition[] = [Empty, Res, SandProgram, WaterProgram, DRegProgram];
+  for (const [w, h] of [[256, 256], [1024, 512], [2048, 1024], [4096, 2048]] as const) {
+    const gpu = await GpuEngine.create({ width: w, height: h, elements: mixedElements, seed: 7 });
+    const registry = gpu.registry;
+    const sandId = registry.resolveType("SAND_PROGRAM");
+    const types = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y < h * 0.6 && (x * 7 + y * 13) % 11 > 0) types[y * w + x] = sandId;
+    gpu.uploadScene(types);
+    await gpu.runEpochs(10);
+    const startEpochs = gpu.epochsRun;
+    const start = performance.now();
+    while (performance.now() - start < 2000) {
+      await gpu.runEpochs(300);
+    }
+    const epochs = gpu.epochsRun - startEpochs;
+    const seconds = (performance.now() - start) / 1000;
+    log(`${w}x${h}: ${(epochs / seconds).toFixed(0)} epochs/sec -> ${((epochs * w * h) / seconds / 1e9).toFixed(2)}B events/sec`);
+    gpu.destroy();
+  }
 }
 
 (async () => {
@@ -340,7 +362,7 @@ async function bench() {
       log("WebGPU NOT available");
       return;
     }
-    await validate();
+    if (!location.search.includes("benchonly")) await validate();
     await bench();
     log("== done ==");
   } catch (error) {
