@@ -12,6 +12,18 @@ There are three ways to implement an element:
 
 The intended workflow is to prototype freely, then lower stable hot-path behavior into `program` rules.
 
+## Documentation guides
+
+This file is the API reference. For a task-oriented authoring path, use the guides in `mfm-next/docs/`:
+
+- [Robust-first element design](./docs/robust-first-design.md)
+- [The event window](./docs/event-window.md)
+- [Declarative program rules](./docs/program-rules.md)
+- [Imperative behaviors and capabilities](./docs/imperative-behaviors.md)
+- [Interaction patterns](./docs/interaction-patterns.md)
+- [Testing and debugging](./docs/testing-and-debugging.md)
+- [Authoring abstraction opportunities](./docs/abstraction-opportunities.md)
+
 ## Defining elements
 
 ```ts
@@ -45,7 +57,7 @@ Fields:
 | `kernel` | Expert numeric kernel. |
 | `dormant` | Explicitly override automatic dormancy detection. |
 
-Every element type is addressable by its own type name in string queries. Type names do not consume the limited 32 classification bits; additional entries in `classes` are OR-ed into the initial classification bits.
+Every element type is addressable by its own type name in string queries, and merely registering a type does not allocate one of the 32 dynamic classification bits for that name. However, declarative compilation currently allocates a classification bit for each distinct string query it compiles, including type-name strings. Prefer element definitions for exact identity; they are clearer and avoid that bit pressure. Additional entries in `classes` are OR-ed into the initial classification bits.
 
 ### Source layout
 
@@ -61,11 +73,13 @@ import { Empty } from "../src/main";
 export const elements = [Empty, Fizz, Absorber];
 ```
 
-Load it in the demo with:
+Load it in the demo with the origin printed by Vite, for example:
 
 ```text
-http://127.0.0.1:5174/?elements=/demo/custom-elements.ts
+http://127.0.0.1:5173/?elements=/demo/custom-elements.ts
 ```
+
+Vite uses port 5173 when it is free and may choose 5174 or another nearby port when multiple workspace demos are running.
 
 The module is loaded independently in the main thread and every worker. Therefore:
 
@@ -89,7 +103,7 @@ See `demo/custom-elements.ts` for a working example.
 The demo includes a first authoring loop. Open:
 
 ```text
-http://127.0.0.1:5174/?elements=studio
+http://127.0.0.1:5173/?elements=studio
 ```
 
 or choose **Element studio** in the demo. The studio has two layers:
@@ -116,7 +130,7 @@ Shift-click the canvas to inspect a cell. The inspector shows the element implem
 A broad mfm-js compatibility demo is available with:
 
 ```text
-http://127.0.0.1:5174/?elements=/demo/mfmjs-elements.ts
+http://127.0.0.1:5173/?elements=/demo/mfmjs-elements.ts
 ```
 
 The module registers 63 types (including `EMPTY`): the standard core elements, colored/floaty/bubbly granular materials, structural walls and builders, Goop variants, SwapLines, ForkBomb/AntiForkBomb, SwapWorm sizes, Looper variants, Wanderer variants, Directors, Swamp organisms, HardCell3 sizes, WormTrap, MeshNet, Sentry, and Signal. The implementations are intentionally user-level imperative `behavior` ports because linked-agent bookkeeping, directional movement, object-valued legacy state, and multi-step structure maintenance are not yet expressible in the declarative IR.
@@ -158,7 +172,7 @@ Prefer named `EW` sets over raw indexes:
 
 Rules and imperative event-window methods accept a `TypeQuery`.
 
-- A **string** is a classification query:
+- A **string** is a type-name-or-classification query:
 
 ```ts
 targetAny(EW.S).is("WATER")
@@ -177,7 +191,7 @@ targetAny(EW.S).is(WaterProgram)
 targetAny(EW.S).is(["WATER", "EMPTY"])
 ```
 
-Because every type automatically receives a classification named after itself, strings often appear to match exact types. Use element definitions when exact identity matters, especially when another element may intentionally share a classification.
+Because string queries special-case registered type names as well as classification bits, strings often appear to match exact types. No automatic per-type classification bit is allocated merely by registration. Use element definitions when exact identity matters, especially when another element may intentionally share a classification.
 
 ## Program rule ordering
 
@@ -256,7 +270,34 @@ The core actions are distinct:
 - `mutate` replaces the target element in place; self does not move.
 - `destroy` writes `EMPTY` at the target.
 
+Strings in these element-input positions (`leaving` or the element passed to `mutate`) resolve exact registered type names. That is different from strings in query positions, which match type names or classifications.
+
 DReg replication therefore uses `move`: the target receives a copy while the origin may become another element or empty.
+
+## Declarative physics combinators
+
+A small higher-level movement vocabulary is available for common material physics. These helpers return ordinary program nodes and compile through the same declarative path as hand-written rules:
+
+| Helper | Meaning |
+| --- | --- |
+| `diffuseInto(query?, chance?)` | adjacent 4-way diffusion swap |
+| `diffuse8Into(query?, chance?)` | adjacent 8-way diffusion swap |
+| `fallInto(query?, chance?)` | straight-down then down-diagonal falling rules |
+| `flowInto(query?, chance?)` | downward then horizontal liquid spreading rules |
+| `riseInto(query?, chance?)` | upward then horizontal spreading rules |
+| `sinkInto(query?, chance?)` | downward-triad displacement through a fluid query, default `"WATER"` |
+| `floatInto(query?, chance?)` | upward-triad displacement through a fluid query, default `"WATER"` |
+
+`fallInto`, `flowInto`, and `riseInto` return arrays, so spread them into the program chain:
+
+```ts
+program: [
+  ...fallInto(),
+  sinkInto("WATER"),
+]
+```
+
+For multi-rule helpers, an optional chance wraps the whole movement priority chain once rather than rolling independently for each direction. They are conveniences, not privileged physics. Write explicit `targetAny` rules when an element needs different geometry or priority.
 
 ## State
 
@@ -387,7 +428,7 @@ export const Probe = defineElement({
 
     self.write("energy", energy - 1);
     const target = ew.firstRandom(EW.ADJACENT4WAY, "EMPTY");
-    if (target >= 0) ew.mutate(target, Probe, { energy: energy - 1 });
+    if (target >= 0) ew.mutate(target, "PROBE", { energy: energy - 1 });
   },
 });
 ```
@@ -412,6 +453,15 @@ Useful self methods include:
 - `self.is(query)`
 - `self.classifyAs(name)`, `self.declassify(name)`
 - `self.age`
+
+Reusable imperative capabilities are exported for common robust-first mechanisms:
+
+- granular/fluid swaps: `swapRandom`, `swap.down`, `swap.side`, `swap.slip`, `swap.patrol`, `swap.patrol8`, `swap.sink`, and `swap.float`;
+- finite lifetimes: `decay(self, ew, lifeSpan, deathChance)` and `makeDecay(...)`;
+- directional agents: `randomHeading`, `moveDirectionally`, `swapDirectionally`, `frontIndexes`, `reverseHeading`, `slightRandomHeading`, `headingAfterMove`, and related wayfinding helpers;
+- cohesion and spacing: `makeAttractor`, `makeAvoider`, and `makeRepeller`.
+
+These helpers use `(self, ew)` ordering when they operate as element capabilities. See `docs/imperative-behaviors.md` for details and examples.
 
 Imperative behavior is fully expressive but cannot yet be compiled to the fastest backends. Prefer declarative rules for common high-frequency physics.
 

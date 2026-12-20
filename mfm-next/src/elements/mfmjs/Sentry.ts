@@ -15,7 +15,7 @@ export const Sentry = defineElement({
     if (heading < 0) {
       self.write("heading", randomHeading(ew.random));
     } else {
-      const movedTo = moveDirectionally(ew, self, "EMPTY");
+      const movedTo = moveDirectionally(self, ew, "EMPTY");
       headingAfterMove(self, ew, movedTo, slightRandomHeading(heading, ew.random));
     }
 

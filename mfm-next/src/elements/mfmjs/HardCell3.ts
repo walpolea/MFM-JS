@@ -115,7 +115,7 @@ export const HardCell3 = defineElement({
 
     if (!isRoot(self)) {
       const heading = shouldMove(self, ew, localId);
-      if (heading >= 0 && moveInHeading(ew, self, heading, "EMPTY") >= 0) return;
+      if (heading >= 0 && moveInHeading(ew, heading, "EMPTY") >= 0) return;
     }
 
     if (shouldRegrow(self, ew, localId)) {

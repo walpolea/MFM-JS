@@ -28,8 +28,8 @@ export const Goop = defineElement({
   },
   behavior: (self, ew) => {
     const mode = Math.max(0, Math.min(3, Math.floor(self.read("stickyMode") ?? 0)));
-    if (!attractors[mode](ew, self) && !avoiders[mode](ew, self)) {
-      attractGoop(ew, self);
+    if (!attractors[mode](self, ew) && !avoiders[mode](self, ew)) {
+      attractGoop(self, ew);
     }
   },
 });

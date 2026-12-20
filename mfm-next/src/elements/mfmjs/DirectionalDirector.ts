@@ -35,7 +35,7 @@ export const DirectionalDirector = defineElement({
       }
     }
 
-    const movedTo = moveDirectionally(ew, self, "EMPTY");
+    const movedTo = moveDirectionally(self, ew, "EMPTY");
     if (movedTo < 0) {
       self.write("heading", slightRandomHeading(heading, ew.random));
     }

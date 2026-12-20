@@ -1,4 +1,5 @@
 import { defineElement } from "../../core/definition";
+import type { EventWindowView } from "../../core/runtime";
 import { EW } from "../../core/offsets";
 import { DecayWall } from "./DecayWall";
 import { Swamp } from "./Swamp";
@@ -32,7 +33,7 @@ const HEADING_COLORS = [
 
 const OUTER_REPULSION_SITES = [9, 10, 11, 12, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36];
 
-function repelMovableAhead(self: { read(field: string): number | undefined }, ew: Parameters<typeof moveDirectionally>[0]): void {
+function repelMovableAhead(self: { read(field: string): number | undefined }, ew: EventWindowView): void {
   const heading = self.read("heading") ?? -1;
   if (heading < 0) return;
   const front = frontIndexes(heading)[0];
@@ -42,7 +43,7 @@ function repelMovableAhead(self: { read(field: string): number | undefined }, ew
   ew.move(escapes[ew.random.below(escapes.length)], undefined, front);
 }
 
-function makeTail(self: { read(field: string): number | undefined }, ew: Parameters<typeof moveDirectionally>[0], lifeSpan: number): void {
+function makeTail(self: { read(field: string): number | undefined }, ew: EventWindowView, lifeSpan: number): void {
   const heading = self.read("heading") ?? 0;
   for (const headingOffset of [turnRight(heading), turnLeft(heading)]) {
     const site = directionalMoveIndex(headingOffset, ew.random);
@@ -50,7 +51,7 @@ function makeTail(self: { read(field: string): number | undefined }, ew: Paramet
   }
 }
 
-function initializeHeading(self: { write(field: string, value: number): void }, ew: Parameters<typeof moveDirectionally>[0]): void {
+function initializeHeading(self: { write(field: string, value: number): void }, ew: EventWindowView): void {
   self.write("heading", randomHeading(ew.random));
 }
 
@@ -76,14 +77,14 @@ export const Wanderer = defineElement({
 
     if (mode === WANDERER_MODE_FLY) {
       makeTail(self, ew, 10);
-      const movedTo = moveDirectionally(ew, self, "EMPTY", DecayWall, { lifeSpan: 10 });
+      const movedTo = moveDirectionally(self, ew, "EMPTY", DecayWall, { lifeSpan: 10 });
       if (ew.random.oneIn(2)) heading = slightRandomHeading(heading, ew.random);
       headingAfterMove(self, ew, movedTo, heading);
       return;
     }
 
     if (mode === WANDERER_MODE_MOSQUITO) {
-      const movedTo = moveDirectionally(ew, self, "EMPTY", DecayWall, { lifeSpan: 10 });
+      const movedTo = moveDirectionally(self, ew, "EMPTY", DecayWall, { lifeSpan: 10 });
       headingAfterMove(self, ew, movedTo, slightRandomHeading(heading, ew.random));
       return;
     }
@@ -92,7 +93,7 @@ export const Wanderer = defineElement({
       const neighborBird = ew.filter(EW.ALLADJACENT, "BIRD").find((index) => ew.read(index, "mode") === WANDERER_MODE_BIRD);
       if (neighborBird !== undefined) heading = ew.read(neighborBird, "heading") ?? heading;
       makeTail(self, ew, 2);
-      const movedTo = moveDirectionally(ew, self, "EMPTY");
+      const movedTo = moveDirectionally(self, ew, "EMPTY");
       if (movedTo < 0) heading = reverseHeading(heading);
       else if (ew.random.oneIn(4)) heading = slightRandomHeading(heading, ew.random);
       headingAfterMove(self, ew, movedTo, heading);
@@ -114,7 +115,7 @@ export const Wanderer = defineElement({
       }
 
       self.color = HEADING_COLORS[((heading % 16) + 16) % 16];
-      const movedTo = moveDirectionally(ew, self, "EMPTY");
+      const movedTo = moveDirectionally(self, ew, "EMPTY");
       if (movedTo < 0) heading = slightRandomHeading(heading, ew.random);
       headingAfterMove(self, ew, movedTo, heading);
       return;
@@ -124,7 +125,7 @@ export const Wanderer = defineElement({
       self.classifyAs("OFSWAMP");
       if (ew.filter(frontIndexes(heading), "EMPTY").length) heading = reverseHeading(heading);
       if (ew.random.oneIn(10)) {
-        const swappedTo = swapDirectionally(ew, self, Swamp);
+        const swappedTo = swapDirectionally(self, ew, Swamp);
         heading = slightRandomHeading(heading, ew.random);
         if (swappedTo >= 0) ew.write(swappedTo, "heading", heading);
         else self.write("heading", heading);
@@ -144,7 +145,7 @@ export const Wanderer = defineElement({
       return;
     }
 
-    const movedTo = moveDirectionally(ew, self, "EMPTY");
+    const movedTo = moveDirectionally(self, ew, "EMPTY");
     if (movedTo < 0) heading = slightRandomHeading(heading, ew.random);
     headingAfterMove(self, ew, movedTo, heading);
   },

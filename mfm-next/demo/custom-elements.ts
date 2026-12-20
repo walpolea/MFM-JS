@@ -1,4 +1,4 @@
-import { defineElement, Empty, EW, neighborCount, Res, sequence, targetAny, writeSelf } from "../src/main";
+import { defineElement, diffuseInto, Empty, EW, neighborCount, Res, sequence, targetAny, writeSelf } from "../src/main";
 import type { ElementDefinition, Engine } from "../src/main";
 
 type PaintRect = (element: ElementDefinition, x0: number, y0: number, x1: number, y1: number, density?: number) => void;
@@ -7,7 +7,7 @@ export const Fizz = defineElement({
   name: "FIZZ",
   color: 0x20e0ff,
   classes: ["FIZZ", "GAS"],
-  program: [targetAny(EW.ADJACENT4WAY).is("EMPTY").swap()],
+  program: [diffuseInto()],
 });
 
 export const Absorber = defineElement({

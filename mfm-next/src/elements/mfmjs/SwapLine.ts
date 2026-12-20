@@ -80,7 +80,7 @@ export const SwapLine = defineElement({
       const waitingForOwnLine = [...leftBack, ...rightBack].some(
         (index) => ew.is(index, "SWAPLINE") && (ew.read(index, "lineId") ?? 0) === lineId
       );
-      if (!waitingForOwnLine) swapDirectionally(ew, self, "ANY");
+      if (!waitingForOwnLine) swapDirectionally(self, ew, "ANY");
       if (!ew.exists(fronts[0])) self.write("phase", PHASE_DIE);
       return;
     }

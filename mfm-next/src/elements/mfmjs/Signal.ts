@@ -15,6 +15,6 @@ export const Signal = defineElement({
     if ((self.read("heading") ?? -1) < 0) {
       self.write("heading", randomHeading(ew.random));
     }
-    moveDirectionally(ew, self, "EMPTY");
+    moveDirectionally(self, ew, "EMPTY");
   },
 });

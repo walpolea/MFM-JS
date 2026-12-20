@@ -32,7 +32,7 @@ export const SwampWorker = defineElement({
       return;
     }
 
-    const swappedTo = swapDirectionally(ew, self, Swamp);
+    const swappedTo = swapDirectionally(self, ew, Swamp);
     heading = swappedTo >= 0 ? veerRight(heading) : slightRight(heading);
     if (swappedTo >= 0) ew.write(swappedTo, "heading", heading);
     else self.write("heading", heading);

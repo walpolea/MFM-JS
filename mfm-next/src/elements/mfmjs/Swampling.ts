@@ -22,7 +22,7 @@ export const Swampling = defineElement({
     const empties = ew.filter(EW.ADJACENT8WAY, "EMPTY");
     if (empties.length > 1) heading = slightRight(heading);
 
-    const swappedTo = swapDirectionally(ew, self, Swamp);
+    const swappedTo = swapDirectionally(self, ew, Swamp);
     if (ew.random.oneIn(1.5)) heading = slightRight(heading);
     if (swappedTo >= 0) ew.write(swappedTo, "heading", heading);
     else self.write("heading", heading);

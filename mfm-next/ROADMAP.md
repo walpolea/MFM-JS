@@ -21,7 +21,7 @@ Already implemented:
 - browser renderer controls for manual or viewport-auto-fit site zoom, full-viewport canvas breakout, grid dimensions, rectangular tiles, layout presets, and worker count
 - a growing declarative program IR with random target binding, target/self branching, static and state-driven probabilities, movement/mutation actions, state arithmetic, state comparisons, neighbor counting, and explicit sequencing
 - explicit query semantics: strings match classifications, while element definitions and numeric ids match exact types
-- a first fluent target-rule combinator layer: `targetAny(EW.S).is("EMPTY").chance(2).swap()`
+- a first fluent target-rule combinator layer (`targetAny(EW.S).is("EMPTY").chance(2).swap()`) plus initial transparent movement combinators such as `fallInto` and `diffuseInto`
 - named direction composites such as `EW.S_DIAGONALS`, `EW.N_TRIAD`, and `EW.S_TRIAD`
 - compiled declarative Water and DReg implementations used by the browser demo
 
@@ -128,6 +128,7 @@ Required capabilities include:
 - ordered rule chains with fallthrough semantics — implemented
 - explicit all-step sequencing for independent actions — implemented as `sequence(...)`
 - ergonomic multi-branch target interactions — not yet implemented
+- public canonical wayfinding, decay, attraction, avoidance, and repulsion capabilities — implemented for imperative behaviors
 
 ### Reference ports
 
@@ -137,7 +138,7 @@ Compiled declarative implementations should continue to be compared against high
 
 ## Milestone C: higher-level physics combinators
 
-Once the low-level rule IR is expressive, build a friendlier physics vocabulary on top of it.
+Once the low-level rule IR is expressive, build a friendlier physics vocabulary on top of it. The first movement subset is implemented as transparent combinators (`diffuseInto`, `diffuse8Into`, `fallInto`, `flowInto`, `riseInto`, `sinkInto`, and `floatInto`), but richer reaction and branching vocabulary remains open.
 
 The goal is not to hard-code privileged physics into the engine. High-level operators should compile into the same user-visible rule IR.
 
@@ -180,7 +181,7 @@ The browser demo now contains a structured element-studio loop:
 - visualize the radius-4 neighborhood around the inspected cell as a text diagram
 - overlay per-tile AER and scheduling imbalance on the canvas
 
-The public authoring API is documented in `mfm-next/ELEMENTS.md`, and `.devin/skills/mfm-elements/SKILL.md` dogfoods that documentation as an agent-facing authoring layer.
+The public authoring API is documented in `mfm-next/ELEMENTS.md`, with task-oriented robust-first element-building guides in `mfm-next/docs/`; `.devin/skills/mfm-elements/SKILL.md` dogfoods that documentation as an agent-facing authoring layer.
 
 Remaining workbench milestones:
 

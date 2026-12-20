@@ -34,7 +34,7 @@ export const MeshNet = defineElement({
       self.color = 0x00ff00;
     } else {
       self.color = 0xee2211;
-      if (!attractMeshNet(ew, self)) {
+      if (!attractMeshNet(self, ew)) {
         const randomSite = ew.firstRandom(EW.ALLADJACENT);
         if (randomSite >= 0) ew.swap(randomSite);
       }
@@ -42,7 +42,7 @@ export const MeshNet = defineElement({
     }
 
     if (neighborMeshNets.length === 0) {
-      if (!attractMeshNet(ew, self)) {
+      if (!attractMeshNet(self, ew)) {
         const randomSite = ew.firstRandom(EW.ALLADJACENT);
         if (randomSite >= 0) ew.swap(randomSite);
       }
@@ -50,7 +50,7 @@ export const MeshNet = defineElement({
     }
 
     if (nextToMeshNets.length > 0) {
-      avoidMeshNet(ew, self);
+      avoidMeshNet(self, ew);
       return;
     }
 

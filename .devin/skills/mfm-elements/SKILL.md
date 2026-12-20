@@ -18,6 +18,7 @@ You are authoring elements for `mfm-next`, the typed-array/parallel MFM engine i
 Read or inspect these files as needed:
 
 - `mfm-next/ELEMENTS.md` — authoring API and semantics
+- `mfm-next/docs/README.md` — task-oriented robust-first element-builder guide index
 - `mfm-next/demo/custom-elements.ts` — working browser module example
 - `mfm-next/src/elements/core/` — one file per standard Sand/Water/DReg element implementation
 - `mfm-next/src/elements/mfmjs/` — one file per legacy mfm-js compatibility element port
