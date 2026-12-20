@@ -9,7 +9,6 @@ export interface GridArrays {
   classBits: Uint32Array;
   state: Float64Array;
   valid: Uint8Array;
-  versions: Uint32Array;
   activeCenters: Uint32Array;
   activeSlots: Int32Array;
 }
@@ -36,7 +35,6 @@ export function createGridArrays(cellCount: number, stateStride: number, shared:
     classBits: new Uint32Array(arrayBuffer(cellCount * 4, shared)),
     state: new Float64Array(arrayBuffer(cellCount * stateStride * 8, shared)),
     valid: new Uint8Array(arrayBuffer(cellCount, shared)),
-    versions: new Uint32Array(arrayBuffer(cellCount * 4, shared)),
     activeCenters: new Uint32Array(cellCount),
     activeSlots: new Int32Array(cellCount),
   };
@@ -189,7 +187,6 @@ export function writeType(
   arrays.ages[cell] = 0;
   arrays.colors[cell] = element.color >>> 0;
   arrays.classBits[cell] = element.initialClassBits;
-  arrays.versions[cell]++;
   if (grid.trackActive) grid.setActive(cell, !element.dormant);
 
   const stride = grid.stateStride;
@@ -212,7 +209,6 @@ export function copyCell(grid: NumericGrid, elements: readonly CompiledElement[]
   arrays.ages[to] = arrays.ages[from];
   arrays.colors[to] = arrays.colors[from];
   arrays.classBits[to] = arrays.classBits[from];
-  arrays.versions[to]++;
   if (grid.trackActive) grid.setActive(to, !elements[arrays.types[to]].dormant);
 
   const stride = grid.stateStride;
@@ -265,6 +261,4 @@ export function swapCells(grid: NumericGrid, elements: readonly CompiledElement[
     }
   }
 
-  arrays.versions[a]++;
-  arrays.versions[b]++;
 }

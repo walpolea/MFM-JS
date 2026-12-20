@@ -894,7 +894,6 @@ function emitFastWriteType(
     `ages[${cellExpression}] = 0;`,
     `colors[${cellExpression}] = ${(definition.color ?? 0xffffff) >>> 0};`,
     `classBits[${cellExpression}] = ${fastDefinitionInitialClassBits(context.registry, definition)};`,
-    `versions[${cellExpression}]++;`,
     `if (trackActive) grid.setActive(${cellExpression}, ${fastDefinitionDormant(definition) ? "false" : "true"});`,
   ];
 
@@ -959,9 +958,7 @@ if (trackActive) {
     grid.setActive(cell, ${cellActive});
     grid.setActive(${targetExpression}, ${targetActive});
   }
-}
-versions[cell]++;
-versions[${targetExpression}]++;`;
+}`;
   const declarations = `const ${typeA} = types[cell];
   const ${typeB} = types[${targetExpression}];`;
 
@@ -990,7 +987,6 @@ function emitFastMoveCells(context: FastEmitContext, targetExpression: string, l
 ages[${targetExpression}] = ages[cell];
 colors[${targetExpression}] = colors[cell];
 classBits[${targetExpression}] = classBits[cell];
-versions[${targetExpression}]++;
 if (trackActive) grid.setActive(${targetExpression}, fastDormantTypes[${sourceType}] === 0);`;
   const writeLeaving = indentFastSource(emitFastWriteType(context, "cell", leavingType), "  ");
 
@@ -1219,7 +1215,6 @@ function compileFastProgram(registry: ElementRegistry, nodes: readonly ProgramNo
       ...(uses("classBits") ? ["const classBits = arrays.classBits;"] : []),
       ...(uses("ages") ? ["const ages = arrays.ages;"] : []),
       ...(uses("colors") ? ["const colors = arrays.colors;"] : []),
-      ...(uses("versions") ? ["const versions = arrays.versions;"] : []),
       ...(uses("valid") ? ["const valid = arrays.valid;"] : []),
       ...(uses("state") ? ["const state = arrays.state;"] : []),
       ...(uses("stateStride") ? ["const stateStride = grid.stateStride;"] : []),

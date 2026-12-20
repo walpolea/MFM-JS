@@ -471,7 +471,7 @@ test("generated movement kernels match interpreted state, metadata, and active t
 
   assert.equal(interpretedEngine.grid.activeCount, fastEngine.grid.activeCount);
   for (const cell of fastEngine.grid.centers) {
-    for (const arrayName of ["types", "ages", "colors", "classBits", "versions", "activeSlots"]) {
+    for (const arrayName of ["types", "ages", "colors", "classBits", "activeSlots"]) {
       assert.equal(
         interpretedEngine.grid.arrays[arrayName][cell],
         fastEngine.grid.arrays[arrayName][cell],
@@ -529,7 +529,6 @@ test("generated origin movement semantics match interpreted swap and move behavi
     const fastCell = fastEngine.grid.coordinateToIndex(x, 0);
     const interpretedCell = interpretedEngine.grid.coordinateToIndex(x, 0);
     assert.equal(interpretedEngine.grid.arrays.types[interpretedCell], fastEngine.grid.arrays.types[fastCell], `type at ${x}`);
-    assert.equal(interpretedEngine.grid.arrays.versions[interpretedCell], fastEngine.grid.arrays.versions[fastCell], `versions at ${x}`);
     assert.equal(interpretedEngine.grid.arrays.activeSlots[interpretedCell], fastEngine.grid.arrays.activeSlots[fastCell], `active slot at ${x}`);
   }
 });
