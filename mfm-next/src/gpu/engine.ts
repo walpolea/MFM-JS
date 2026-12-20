@@ -45,7 +45,8 @@ export class GpuEngine {
 
   private readonly pipeline: GPUComputePipeline;
   private readonly bindGroup: GPUBindGroup;
-  private readonly typesBuffer: GPUBuffer;
+  /** exposed for render pipelines that visualize the grid directly on GPU */
+  readonly typesBuffer: GPUBuffer;
   private readonly agesBuffer: GPUBuffer;
   private readonly statesBuffer: GPUBuffer;
   private readonly uniformBuffer: GPUBuffer;
@@ -223,24 +224,7 @@ export class GpuEngine {
 
   /** Runs `count` epochs; resolves when the GPU has finished all of them. */
   async runEpochs(count: number): Promise<void> {
-    let remaining = count;
-    while (remaining > 0) {
-      const batch = Math.min(remaining, this.epochsPerSubmit);
-      this.writeBatchUniforms(this.epochsRun);
-      const encoder = this.device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(this.pipeline);
-      for (let e = 0; e < batch; e++) {
-        for (let slot = 0; slot < this.compiled.phases; slot++) {
-          pass.setBindGroup(0, this.bindGroup, [(e * this.compiled.phases + slot) * UNIFORM_STRIDE]);
-          pass.dispatchWorkgroups(this.workgroups);
-        }
-      }
-      pass.end();
-      this.device.queue.submit([encoder.finish()]);
-      this.epochsRun += batch;
-      remaining -= batch;
-    }
+    this.submitEpochs(count);
     await this.device.queue.onSubmittedWorkDone();
   }
 
@@ -269,6 +253,61 @@ export class GpuEngine {
       ages: new Uint32Array(ages),
       states: new Float32Array(states),
     };
+  }
+
+  /**
+   * Paints a rectangle of atoms directly into the GPU buffers, initializing
+   * state slots from type defaults. Queue-ordered with compute submits, so
+   * painting is safe while simulation is in flight.
+   */
+  paintRect(x0: number, y0: number, w: number, h: number, typeId: number): void {
+    const element = this.registry.elements[typeId];
+    if (!element) throw new Error(`Unknown type id ${typeId}`);
+    const stride = this.compiled.stateStride;
+    const xa = Math.max(0, x0);
+    const ya = Math.max(0, y0);
+    const xb = Math.min(this.width, x0 + w);
+    const yb = Math.min(this.height, y0 + h);
+    if (xb <= xa || yb <= ya) return;
+    const rowWidth = xb - xa;
+
+    const typeRow = new Uint32Array(rowWidth).fill(typeId);
+    const ageRow = new Uint32Array(rowWidth);
+    const stateRow = new Float32Array(rowWidth * stride);
+    for (let i = 0; i < rowWidth; i++) {
+      for (let slot = 0; slot < element.stateDefaults.length; slot++) {
+        stateRow[i * stride + slot] = element.stateDefaults[slot];
+      }
+    }
+
+    for (let y = ya; y < yb; y++) {
+      const cellRow = y * this.width + xa;
+      this.device.queue.writeBuffer(this.typesBuffer, cellRow * 4, typeRow);
+      this.device.queue.writeBuffer(this.agesBuffer, cellRow * 4, ageRow);
+      this.device.queue.writeBuffer(this.statesBuffer, cellRow * stride * 4, stateRow);
+    }
+  }
+
+  /** Runs epochs without waiting for completion; pair with the render loop. */
+  submitEpochs(count: number): void {
+    let remaining = count;
+    while (remaining > 0) {
+      const batch = Math.min(remaining, this.epochsPerSubmit);
+      this.writeBatchUniforms(this.epochsRun);
+      const encoder = this.device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(this.pipeline);
+      for (let e = 0; e < batch; e++) {
+        for (let slot = 0; slot < this.compiled.phases; slot++) {
+          pass.setBindGroup(0, this.bindGroup, [(e * this.compiled.phases + slot) * UNIFORM_STRIDE]);
+          pass.dispatchWorkgroups(this.workgroups);
+        }
+      }
+      pass.end();
+      this.device.queue.submit([encoder.finish()]);
+      this.epochsRun += batch;
+      remaining -= batch;
+    }
   }
 
   destroy(): void {
