@@ -30,3 +30,8 @@ export { acquireAtomicLocks, assignTilesToWorkers, boundaryLockIds, cornerLockId
 export type { OwnedTile, TileGridLayout } from "./parallel/tileLocks";
 export { BrowserTileParallelEngine } from "./parallel/tileBrowser";
 export type { BrowserTileParallelEngineOptions, TileWorkerStats } from "./parallel/tileBrowser";
+
+export { compileMegakernel } from "./gpu/wgsl";
+export type { WgslCompileResult } from "./gpu/wgsl";
+export { GpuEngine } from "./gpu/engine";
+export type { GpuEngineOptions, GpuSceneDownload } from "./gpu/engine";

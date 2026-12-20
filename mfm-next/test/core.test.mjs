@@ -6,6 +6,7 @@ import {
   boundaryLockIds,
   BrowserTileParallelEngine,
   chance,
+  compileMegakernel,
   cornerLockId,
   createDisjointBlockPlan,
   createGridArrays,
@@ -39,6 +40,7 @@ import {
   writeSelf,
   writeTarget,
   SwapWorm,
+  ElementRegistry,
 } from "../dist/mfm-next.js";
 
 const elements = [Empty, Sand, Res, DReg];
@@ -985,4 +987,44 @@ test("type names do not consume the limited classification bits", () => {
 
 test("registry requires EMPTY as type zero", () => {
   assert.throws(() => new Engine({ width: 1, height: 1, elements: [Sand], seed: 1 }), /EMPTY/);
+});
+
+test("compileMegakernel compiles the core declarative registry", () => {
+  const registry = new ElementRegistry([Empty, Res, SandProgram, WaterProgram, DRegProgram]);
+  const result = compileMegakernel(registry);
+
+  // water reaches radius 4 through EW.EQUATOR, forcing 9x9 phasing
+  assert.equal(result.spacing, 9);
+  assert.equal(result.phases, 81);
+  // sand/water/dreg are gpu-supported; imperative res is reported unsupported
+  assert.deepEqual(result.unsupportedTypes, ["RES"]);
+  assert.equal(result.activeTypeCount, 3);
+
+  // every active declarative type gets a switch case in the megakernel
+  for (const name of ["SAND_PROGRAM", "WATER_PROGRAM", "DREG_PROGRAM"]) {
+    const id = registry.resolveType(name);
+    assert.ok(result.wgsl.includes(`case ${id}u: {`), `missing dispatch case for ${name}`);
+  }
+  assert.ok(result.wgsl.includes("fn swap_cells"));
+  assert.ok(result.wgsl.includes("fn copy_cell"));
+});
+
+test("compileMegakernel uses radius-1 spacing for sand-only registries", () => {
+  const registry = new ElementRegistry([Empty, SandProgram]);
+  const result = compileMegakernel(registry);
+  assert.equal(result.spacing, 3);
+  assert.equal(result.phases, 9);
+});
+
+test("compileMegakernel compiles classification queries to static type-set masks", () => {
+  const registry = new ElementRegistry([Empty, SandProgram]);
+  const result = compileMegakernel(registry);
+  // EMPTY has no classifications; the EMPTY exact-type query in sand's rules
+  // must compile to a mask containing only the EMPTY bit (type id 0 -> mask 1)
+  assert.ok(result.wgsl.includes("& 1u) != 0u"), "expected exact-empty type mask test in generated wgsl");
+});
+
+test("compileMegakernel rejects registries with more than 32 types", () => {
+  const extra = Array.from({ length: 33 }, (_, i) => defineElement({ name: `X${i}`, program: [] }));
+  assert.throws(() => compileMegakernel(new ElementRegistry([Empty, ...extra.slice(0, 33)])), /at most 32/);
 });
