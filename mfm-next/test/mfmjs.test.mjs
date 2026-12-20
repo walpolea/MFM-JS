@@ -5,6 +5,8 @@ import {
   Bein,
   BigSwapWorm,
   Bird,
+  BlueSand,
+  BubblyWater,
   Builder,
   DecayWall,
   DecayWall10,
@@ -17,10 +19,12 @@ import {
   Empty,
   Engine,
   Flocker,
+  FloatySand,
   Fly,
   ForkBomb,
   Goop,
   GoopGrid,
+  GreenSand,
   HardCell3,
   HardCell3x4,
   HardCell3x8,
@@ -30,10 +34,14 @@ import {
   Looper,
   MeshNet,
   Mosquito,
+  PinkSand,
+  PurpleSand,
   MovableLivingWall,
   MovableWall,
   MovableWallGrid,
+  RedSand,
   Res,
+  Sand,
   SandGrid,
   Sentry,
   Signal,
@@ -57,6 +65,13 @@ import {
 const catalog = [
   Empty,
   Res,
+  RedSand,
+  PinkSand,
+  FloatySand,
+  GreenSand,
+  BlueSand,
+  PurpleSand,
+  BubblyWater,
   ForkBomb,
   AntiForkBomb,
   SwapWorm,
@@ -129,6 +144,19 @@ test("the legacy mfm-js element catalog registers beyond 32 types", () => {
   const engine = new Engine({ width: 8, height: 8, elements: catalog, seed: 1 });
   assert.equal(engine.registry.elements.length, catalog.length);
   assert.equal(catalog.length > 32, true);
+});
+
+test("bubbly legacy sand moves upward when sand occupies its lower quadrant", () => {
+  const engine = new Engine({ width: 7, height: 7, elements: [Empty, Sand, RedSand], seed: 1 });
+  engine.paint(2, 2, RedSand);
+  for (const [x, y] of [[2, 3], [2, 4], [2, 5], [2, 6], [1, 3], [3, 3]]) {
+    engine.paint(x, y, Sand);
+  }
+
+  engine.runEventAt(2, 2);
+  const positions = positionsOfType(engine, RedSand);
+  assert.equal(positions.length, 1);
+  assert.equal(positions[0][1] < 2, true);
 });
 
 test("SwapWorm size variants preserve their exact type while growing", () => {

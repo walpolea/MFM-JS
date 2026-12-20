@@ -3,6 +3,8 @@ import {
   Bein,
   BigSwapWorm,
   Bird,
+  BlueSand,
+  BubblyWater,
   Builder,
   DecayWall,
   DecayWall10,
@@ -15,10 +17,12 @@ import {
   DReg,
   Empty,
   Flocker,
+  FloatySand,
   Fly,
   ForkBomb,
   Goop,
   GoopGrid,
+  GreenSand,
   HardCell3,
   HardCell3x4,
   HardCell3x8,
@@ -28,9 +32,12 @@ import {
   Looper,
   MeshNet,
   Mosquito,
+  PinkSand,
+  PurpleSand,
   MovableLivingWall,
   MovableWall,
   MovableWallGrid,
+  RedSand,
   Res,
   Sand,
   SandGrid,
@@ -61,7 +68,14 @@ export const elements = [
   Empty,
   Res,
   Sand,
+  RedSand,
+  PinkSand,
+  FloatySand,
+  GreenSand,
+  BlueSand,
+  PurpleSand,
   Water,
+  BubblyWater,
   DReg,
   ForkBomb,
   AntiForkBomb,
@@ -119,6 +133,13 @@ export function setup(engine: Engine, { width, height, paintRect }: { width: num
 
   paintRect(Sand, x(0.03), y(0.05), x(0.15), y(0.18), 0.25);
   paintRect(Water, x(0.04), y(0.2), x(0.16), y(0.34), 0.22);
+  paintRect(RedSand, x(0.18), y(0.04), x(0.2), y(0.07), 0.22);
+  paintRect(PinkSand, x(0.205), y(0.04), x(0.225), y(0.07), 0.22);
+  paintRect(FloatySand, x(0.23), y(0.04), x(0.25), y(0.07), 0.22);
+  paintRect(GreenSand, x(0.255), y(0.04), x(0.27), y(0.07), 0.22);
+  paintRect(BlueSand, x(0.275), y(0.04), x(0.295), y(0.07), 0.22);
+  paintRect(PurpleSand, x(0.3), y(0.04), x(0.32), y(0.07), 0.22);
+  paintRect(BubblyWater, x(0.18), y(0.08), x(0.2), y(0.11), 0.22);
   engine.paint(x(0.18), y(0.16), DReg);
 
   engine.paint(x(0.18), y(0.5), ForkBomb);
