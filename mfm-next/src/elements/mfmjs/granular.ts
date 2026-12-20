@@ -5,8 +5,12 @@ import { EW } from "../../core/offsets";
 export function legacySandBehavior(self: AtomHandle, ew: EventWindowView): void {
   if (swap.down(ew) || swap.side(ew)) return;
 
-  if (self.is("BUBBLY") && ew.any(EW.S_QUADRANT, "SAND")) {
-    swapRandom(ew, EW.N_QUADRANT, "EMPTY");
+  if (
+    self.is("BUBBLY") &&
+    ew.any(EW.S_QUADRANT, "SAND") &&
+    swapRandom(ew, EW.N_QUADRANT, "EMPTY")
+  ) {
+    return;
   }
 
   if (self.is("FLOATS")) {
