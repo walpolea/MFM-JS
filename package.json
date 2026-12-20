@@ -31,5 +31,8 @@
     "bench:next:tile:continuous": "npm run bench:tile:continuous --workspace mfm-next",
     "bench:next:tile:matrix": "npm run bench:tile:matrix --workspace mfm-next",
     "validate:next:statistical": "npm run validate:statistical --workspace mfm-next"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
